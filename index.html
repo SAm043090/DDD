@@ -1,21 +1,2598 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Drawing Dead — Digital Tabletop</title>
-    <meta name="description" content="Online tabletop board game sandbox for Drawing Dead — manipulate Soul Cards, Minions, Gates, Bosses, and Tokens in browser or tablet landscape." />
-    <meta property="og:title" content="Drawing Dead — Digital Tabletop" />
-    <meta property="og:description" content="Online tabletop board game sandbox for Drawing Dead — manipulate Soul Cards, Minions, Gates, Bosses, and Tokens in browser or tablet landscape." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  </head>
-  <body class="bg-[#161311] text-[#F3ECE0] antialiased selection:bg-amber-700/40">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
-</html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Drawing Dead 3D — Tabletop Arena</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0c080a; color: #f5efe6;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .font-display { font-family: 'Cinzel', Georgia, serif; }
+    #canvas-container {
+      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
+      cursor: grab;
+    }
+    #canvas-container.dragging { cursor: grabbing; }
+    #canvas-container.pointer { cursor: pointer; }
+    #canvas-container.stamp-mode { cursor: crosshair; }
 
+    .hud-layer { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+    .hud-interactive { pointer-events: auto; }
+
+    .glass-dark {
+      background: linear-gradient(160deg, rgba(24, 15, 19, 0.90), rgba(12, 8, 11, 0.94));
+      border: 1px solid rgba(217, 169, 88, 0.30);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 226, 165, 0.08);
+    }
+    .gold-glow {
+      box-shadow: 0 0 18px rgba(245, 185, 78, 0.35), inset 0 0 10px rgba(245, 185, 78, 0.15);
+    }
+    .crimson-glow {
+      box-shadow: 0 0 18px rgba(225, 65, 85, 0.4), inset 0 0 10px rgba(225, 65, 85, 0.15);
+    }
+    .phase-pill {
+      transition: all 0.2s ease;
+    }
+    .phase-pill.active {
+      background: linear-gradient(135deg, #d99b38, #9e5f14);
+      color: #140c08;
+      font-weight: 700;
+      box-shadow: 0 0 14px rgba(217, 155, 56, 0.55);
+    }
+    .btn-gold {
+      background: linear-gradient(180deg, #d69d42, #9b6419);
+      color: #160c07; font-weight: 700;
+      border: 1px solid #f4cc7b;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+    .btn-gold:hover { filter: brightness(1.12); transform: translateY(-1px); }
+    .btn-gold:active { transform: translateY(1px); }
+
+    .btn-dark {
+      background: rgba(34, 22, 27, 0.88);
+      border: 1px solid rgba(217, 169, 88, 0.28);
+      color: #f0e4d2;
+      transition: all 0.12s ease;
+    }
+    .btn-dark:hover {
+      background: rgba(58, 36, 44, 0.95);
+      border-color: rgba(245, 195, 105, 0.65);
+    }
+    .btn-dark:active { transform: scale(0.97); }
+
+    .btn-crimson {
+      background: linear-gradient(180deg, #b92b3f, #741625);
+      border: 1px solid #f07b8c;
+      color: #fff3f5; font-weight: 600;
+      transition: all 0.12s ease;
+    }
+    .btn-crimson:hover { filter: brightness(1.12); }
+
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: rgba(15, 10, 12, 0.5); }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(217, 169, 88, 0.35); border-radius: 99px; }
+
+    /* 3D projected labels container */
+    #labels-layer {
+      position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden;
+    }
+    .world-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      white-space: nowrap;
+      transition: opacity 0.15s ease;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, -14px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-anim { animation: toastIn 0.2s ease-out forwards; }
+  </style>
+</head>
+<body>
+  <!-- 3D Three.js Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected World Badges (HP bars, deck counts, effective card values) -->
+  <div id="labels-layer"></div>
+
+  <!-- Main HUD Overlay -->
+  <div id="hud" class="hud-layer hidden">
+    <!-- Top Bar: Master Duel / LoR Style -->
+    <div class="hud-interactive fixed top-2 left-2 right-2 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl glass-dark">
+      <div class="flex items-center gap-2.5">
+        <div class="flex items-center gap-1.5">
+          <span class="font-display text-sm sm:text-base font-bold tracking-wider text-amber-300">DRAWING DEAD</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/30 font-semibold">3D</span>
+        </div>
+        <div class="h-4 w-px bg-amber-500/25 hidden sm:block"></div>
+        <div id="hud-turn-badge" class="text-xs font-semibold text-amber-100/90 bg-black/40 px-2 py-0.5 rounded border border-amber-500/20">
+          Turn 1 · Gate 1/3
+        </div>
+      </div>
+
+      <!-- 4-Phase Stepper -->
+      <div class="flex items-center gap-1 bg-black/45 p-1 rounded-lg border border-amber-500/20">
+        <button data-phase="deal" class="phase-pill text-[11px] px-2 py-1 rounded-md text-amber-100/70 hover:text-white">1. Deal</button>
+        <button data-phase="enemy" class="phase-pill text-[11px] px-2 py-1 rounded-md text-amber-100/70 hover:text-white">2. Enemy</button>
+        <button data-phase="character" class="phase-pill text-[11px] px-2 py-1 rounded-md text-amber-100/70 hover:text-white">3. Char</button>
+        <button data-phase="cleanup" class="phase-pill text-[11px] px-2 py-1 rounded-md text-amber-100/70 hover:text-white">4. Cleanup</button>
+        <button id="btn-next-phase" class="btn-gold text-[11px] px-2.5 py-1 rounded-md ml-1 flex items-center gap-1" title="Advance Phase / Turn">
+          Next <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- Utility Buttons -->
+      <div class="flex items-center gap-1.5">
+        <div id="player-switch-wrap" class="hidden items-center gap-1 mr-1">
+          <button id="btn-p1" class="btn-dark text-[11px] px-2 py-1 rounded-md font-semibold">P1</button>
+          <button id="btn-p2" class="btn-dark text-[11px] px-2 py-1 rounded-md font-semibold">P2</button>
+        </div>
+        <button id="btn-undo" class="btn-dark p-1.5 rounded-lg" title="Undo"><i data-lucide="undo-2" class="w-4 h-4"></i></button>
+        <button id="btn-camera" class="btn-dark px-2 py-1.5 rounded-lg text-[11px] flex items-center gap-1" title="Switch Camera Angle">
+          <i data-lucide="video" class="w-3.5 h-3.5 text-amber-300"></i><span id="cam-label" class="hidden md:inline">Duel</span>
+        </button>
+        <button id="btn-abilities-toggle" class="btn-dark px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1 text-amber-200">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Abilities</span>
+        </button>
+        <button id="btn-piles" class="btn-dark px-2 py-1.5 rounded-lg text-[11px] flex items-center gap-1" title="Inspect Piles">
+          <i data-lucide="layers" class="w-3.5 h-3.5 text-amber-300"></i><span class="hidden md:inline">Piles</span>
+        </button>
+        <button id="btn-rules" class="btn-dark p-1.5 rounded-lg" title="Rules & Keywords"><i data-lucide="book-open" class="w-4 h-4"></i></button>
+        <button id="btn-log" class="btn-dark p-1.5 rounded-lg" title="Action Log"><i data-lucide="scroll-text" class="w-4 h-4"></i></button>
+        <button id="btn-mute" class="btn-dark p-1.5 rounded-lg" title="Toggle Sound"><i data-lucide="volume-2" class="w-4 h-4"></i></button>
+        <button id="btn-menu" class="btn-dark p-1.5 rounded-lg" title="Setup / Save"><i data-lucide="settings" class="w-4 h-4"></i></button>
+      </div>
+    </div>
+
+    <!-- Token Stamp Mode Banner -->
+    <div id="stamp-banner" class="hud-interactive hidden fixed top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full glass-dark border-amber-400 gold-glow flex items-center gap-3 text-xs font-semibold text-amber-200">
+      <span id="stamp-banner-text">Click any 3D River card or Enemy to stamp token</span>
+      <button id="btn-cancel-stamp" class="px-2 py-0.5 rounded bg-rose-700/80 hover:bg-rose-600 text-white text-[11px]">Cancel</button>
+    </div>
+
+    <!-- Left Quick Deck & Arena Actions Dock -->
+    <div class="hud-interactive fixed left-2 top-16 flex flex-col gap-1.5 w-32 sm:w-36">
+      <div class="glass-dark rounded-xl p-2 flex flex-col gap-1.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300/80 flex items-center justify-between">
+          <span>Soul Deck</span>
+          <span id="hud-deck-count" class="text-amber-200 font-mono">52</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1">
+          <button id="btn-deal-6" class="btn-gold text-[11px] py-1 rounded-md">Deal 6</button>
+          <button id="btn-deal-1" class="btn-dark text-[11px] py-1 rounded-md">+1 River</button>
+          <button id="btn-draw-3" class="btn-dark text-[11px] py-1 rounded-md text-sky-200">Draw 3</button>
+          <button id="btn-draw-1" class="btn-dark text-[11px] py-1 rounded-md text-sky-200">+1 Hand</button>
+        </div>
+        <div class="text-[10px] text-amber-200/60 mt-0.5">Reveal (Tamper/Gate/Bank)</div>
+        <div class="grid grid-cols-4 gap-1">
+          <button data-reveal="1" class="btn-reveal btn-dark text-[10px] py-1 rounded">R1</button>
+          <button data-reveal="2" class="btn-reveal btn-dark text-[10px] py-1 rounded">R2</button>
+          <button data-reveal="3" class="btn-reveal btn-dark text-[10px] py-1 rounded">R3</button>
+          <button data-reveal="4" class="btn-reveal btn-dark text-[10px] py-1 rounded">R4</button>
+        </div>
+        <div class="grid grid-cols-2 gap-1 mt-0.5">
+          <button id="btn-shred-1" class="btn-dark text-[10px] py-1 rounded text-rose-300">Shred 1</button>
+          <button id="btn-recycle-1" class="btn-dark text-[10px] py-1 rounded text-emerald-300">Recycle</button>
+          <button id="btn-shuffle-deck" class="btn-dark text-[10px] py-1 rounded">Shuffle</button>
+          <button id="btn-reshuffle-discard" class="btn-dark text-[10px] py-1 rounded" title="Shuffle Discard into Deck">Reshuffle</button>
+        </div>
+      </div>
+
+      <div class="glass-dark rounded-xl p-2 flex flex-col gap-1.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-rose-300/90 flex items-center justify-between">
+          <span>Enemies</span>
+          <span id="hud-minion-count" class="text-rose-200 font-mono">20</span>
+        </div>
+        <button id="btn-reveal-minion" class="btn-crimson text-[11px] py-1 rounded-md w-full">+ Reveal Minion</button>
+        <button id="btn-flip-gate" class="btn-dark text-[10px] py-1 rounded-md w-full text-amber-200">Flip Gate ↔ Boss</button>
+      </div>
+
+      <!-- Compact River Resolve Box -->
+      <div id="river-resolve-box" class="glass-dark rounded-xl p-2 flex flex-col gap-1.5 hidden">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center justify-between">
+          <span>River</span>
+          <span id="hud-river-sel" class="text-amber-200">0 Used</span>
+        </div>
+        <button id="btn-resolve-river" class="btn-gold text-[10px] py-1.5 px-1.5 rounded-md leading-tight">
+          Resolve River<br/><span class="text-[9px] font-normal opacity-80">Used→Disc · Rest→Lost</span>
+        </button>
+        <button id="btn-clear-sel" class="btn-dark text-[10px] py-1 rounded-md">Clear Selected</button>
+      </div>
+    </div>
+
+    <!-- Revealed Tray Floating Bar (when revealed cards exist) -->
+    <div id="revealed-bar" class="hud-interactive hidden fixed top-16 left-1/2 -translate-x-1/2 glass-dark rounded-xl px-3 py-2 flex items-center gap-3 border-sky-400/50">
+      <span class="text-xs font-bold text-sky-300"><i data-lucide="eye" class="w-3.5 h-3.5 inline mr-1"></i>Revealed Tray (<span id="revealed-count">0</span>)</span>
+      <span class="text-[11px] text-amber-100/75 hidden sm:inline">Click any floating revealed card to place it</span>
+      <button id="btn-discard-revealed" class="btn-dark text-[11px] px-2.5 py-1 rounded-md text-rose-300">Discard Rest</button>
+    </div>
+
+    <!-- Bottom-Left: Character HP & Token Stash -->
+    <div class="hud-interactive fixed bottom-2 left-2 glass-dark rounded-xl p-2.5 w-60 sm:w-64 flex flex-col gap-2">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span id="hud-char-name" class="font-display text-sm font-bold text-amber-200">Trench</span>
+            <span id="hud-char-side" class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/30">Radiant</span>
+          </div>
+          <div id="hud-char-title" class="text-[10px] text-amber-100/65">Frontier Justice</div>
+        </div>
+        <button id="btn-flip-char" class="btn-dark text-[10px] px-2 py-1 rounded-md" title="Flip Radiant / Infernal">Flip</button>
+      </div>
+
+      <!-- HP Bar -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-hp-minus" class="btn-dark w-6 h-6 rounded flex items-center justify-center text-xs text-rose-300 font-bold" title="Take 1 Damage">-1</button>
+        <div class="flex-1 bg-black/60 rounded-full h-5 border border-rose-500/35 relative overflow-hidden">
+          <div id="hud-hp-fill" class="h-full bg-gradient-to-r from-rose-700 to-rose-500 transition-all duration-300" style="width:100%"></div>
+          <div id="hud-hp-text" class="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-white drop-shadow">13 / 13 ♥</div>
+        </div>
+        <button id="btn-hp-plus" class="btn-dark w-6 h-6 rounded flex items-center justify-center text-xs text-emerald-300 font-bold" title="Heal 1 HP">+1</button>
+      </div>
+
+      <!-- Token Stash (Click token to stamp onto 3D cards/enemies!) -->
+      <div>
+        <div class="flex items-center justify-between text-[10px] text-amber-200/75 mb-1">
+          <span>Tokens <span class="opacity-60">(click to stamp)</span></span>
+          <button id="btn-give-token" class="hidden text-[10px] text-sky-300 hover:underline">Give to Ally</button>
+        </div>
+        <div id="hud-token-grid" class="grid grid-cols-6 gap-1"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-Right: Bank Quick Bar & Camera Hint -->
+    <div class="hud-interactive fixed bottom-2 right-2 glass-dark rounded-xl p-2 flex flex-col gap-1.5 max-w-[190px]">
+      <div class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-amber-300/90">
+        <span>Bank (<span id="hud-bank-count">0</span>/3)</span>
+        <button id="btn-discard-bank" class="text-[10px] text-rose-300 hover:underline font-normal">Discard All</button>
+      </div>
+      <div class="text-[10px] text-amber-100/60 leading-snug">
+        Click 3D cards to play/select · Right-click to inspect · Drag table to tilt
+      </div>
+    </div>
+
+    <!-- Contextual 3D Card Action Popover (anchored near clicked card) -->
+    <div id="context-menu" class="hud-interactive hidden fixed z-30 glass-dark rounded-xl p-2.5 min-w-[195px] max-w-[260px] shadow-2xl border-amber-400/50">
+      <div class="flex items-start justify-between gap-2 mb-1.5 pb-1.5 border-b border-amber-500/20">
+        <div>
+          <div id="ctx-title" class="text-xs font-bold text-amber-200">Card</div>
+          <div id="ctx-sub" class="text-[10px] text-amber-100/70 leading-snug mt-0.5"></div>
+        </div>
+        <button id="ctx-close" class="text-amber-200/60 hover:text-white"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+      </div>
+      <div id="ctx-actions" class="flex flex-col gap-1"></div>
+    </div>
+
+    <!-- Slide-out Abilities & Upgrades Drawer -->
+    <div id="abilities-drawer" class="hud-interactive fixed top-14 right-2 bottom-16 w-80 sm:w-96 glass-dark rounded-2xl p-3 flex flex-col gap-2.5 transform translate-x-[115%] transition-transform duration-300 z-20">
+      <div class="flex items-center justify-between pb-2 border-b border-amber-500/20">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-300"></i>
+          <h2 class="font-display text-sm font-bold text-amber-200">Character Abilities & Upgrades</h2>
+        </div>
+        <button id="btn-close-abilities" class="btn-dark p-1 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="abilities-content" class="flex-1 overflow-y-auto scrollbar-thin pr-1 flex flex-col gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- Setup Screen Overlay -->
+  <div id="setup-modal" class="hud-interactive fixed inset-0 z-40 flex items-center justify-center p-3 bg-black/65 backdrop-blur-sm">
+    <div class="glass-dark rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto scrollbar-thin p-5 sm:p-6 border-amber-400/40">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-wide text-amber-300">DRAWING DEAD 3D</h1>
+          <p class="text-xs text-amber-100/70 mt-0.5">Three.js Tabletop Card Arena · Balatro × LoR × Master Duel Inspired</p>
+        </div>
+        <button id="btn-close-setup" class="hidden btn-dark p-1.5 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <!-- Player Count & Difficulty -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+        <div class="bg-black/40 rounded-xl p-3 border border-amber-500/20">
+          <div class="text-xs font-bold text-amber-200 uppercase tracking-wider mb-2">Players</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-pcount="1" class="setup-pcount btn-gold py-1.5 rounded-lg text-xs">1 Player (Solo)</button>
+            <button data-pcount="2" class="setup-pcount btn-dark py-1.5 rounded-lg text-xs">2 Players (Co-op)</button>
+          </div>
+        </div>
+        <div class="bg-black/40 rounded-xl p-3 border border-amber-500/20">
+          <div class="text-xs font-bold text-amber-200 uppercase tracking-wider mb-2">Difficulty (Gate Levels)</div>
+          <select id="setup-difficulty" class="w-full bg-[#1a1014] border border-amber-500/35 rounded-lg px-2.5 py-1.5 text-xs text-amber-100 outline-none">
+            <option value="peaceful">Peaceful (Lv 1 · 1 · 2)</option>
+            <option value="easy">Easy (Lv 1 · 2 · 2)</option>
+            <option value="normal" selected>Normal (Lv 1 · 2 · 3)</option>
+            <option value="hard">Hard (Lv 2 · 2 · 3)</option>
+            <option value="infernal">Infernal (Lv 2 · 3 · 3)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Character Selection -->
+      <div class="bg-black/40 rounded-xl p-3 border border-amber-500/20 mb-4">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-xs font-bold text-amber-200 uppercase tracking-wider">Choose Character(s)</div>
+          <div id="setup-char-hint" class="text-[11px] text-amber-100/60">Select 1 gunslinger</div>
+        </div>
+        <div id="setup-char-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+      </div>
+
+      <!-- Variants -->
+      <div class="bg-black/40 rounded-xl p-3 border border-amber-500/20 mb-5">
+        <div class="text-xs font-bold text-amber-200 uppercase tracking-wider mb-2">Optional Variants</div>
+        <div class="flex flex-wrap gap-3 text-xs text-amber-100/85">
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="var-penance" type="checkbox" class="accent-amber-500" /> Pretty Penance</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="var-shrinking" type="checkbox" class="accent-amber-500" /> Shrinking Soul</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="var-charity" type="checkbox" class="accent-amber-500" /> Harrowing Charity</label>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button id="btn-resume-save" class="hidden btn-dark px-4 py-2.5 rounded-xl text-xs font-semibold text-emerald-300 border-emerald-500/40">
+          Resume Saved Table
+        </button>
+        <button id="btn-start-game" class="btn-gold flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-sm tracking-wide flex items-center justify-center gap-2">
+          <i data-lucide="play" class="w-4 h-4"></i> Enter 3D Arena
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Modal (Card Inspector / Piles / Rules / Log) -->
+  <div id="generic-modal" class="hud-interactive hidden fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/75 backdrop-blur-sm">
+    <div class="glass-dark rounded-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden border-amber-400/40">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-amber-500/20">
+        <h3 id="modal-title" class="font-display text-base font-bold text-amber-200">Inspector</h3>
+        <button id="modal-close" class="btn-dark p-1 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="modal-body" class="p-4 overflow-y-auto scrollbar-thin flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-wrap" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-1.5"></div>
+
+<script>
+// ============================================================================
+// 1. REAL ASSETS & COMPLETE DRAWING DEAD DATABASE (from SAm043090/DDD)
+// ============================================================================
+const ASSET_BASE = 'https://raw.githubusercontent.com/SAm043090/DDD/main/public';
+
+const DIFFICULTY_LEVELS = {
+  peaceful: [1, 1, 2],
+  easy: [1, 2, 2],
+  normal: [1, 2, 3],
+  hard: [2, 2, 3],
+  infernal: [2, 3, 3],
+};
+
+const TOKEN_TYPES = ['diamond', 'heart', 'club', 'spade', 'plus1', 'minus1'];
+const TOKEN_META = {
+  diamond: { label: 'Diamond', sym: '♦', color: '#f59e0b', image: '/assets/tokens/diamond.png' },
+  heart:   { label: 'Heart',   sym: '♥', color: '#ef4444', image: '/assets/tokens/heart.png' },
+  club:    { label: 'Club',    sym: '♣', color: '#38bdf8', image: '/assets/tokens/club.png' },
+  spade:   { label: 'Spade',   sym: '♠', color: '#a78bfa', image: '/assets/tokens/spade.png' },
+  plus1:   { label: '+1 Val',  sym: '+1', color: '#22c55e', image: '/assets/tokens/plus1.png' },
+  minus1:  { label: '-1 Val',  sym: '-1', color: '#f43f5e', image: '/assets/tokens/minus1.png' },
+  penance_front: { label: 'Penance', sym: '⚖', color: '#eab308', image: '/assets/tokens/penance_front.png' },
+  penance_back:  { label: 'Penance (Shred 2 / Take 1)', sym: '☠', color: '#dc2626', image: '/assets/tokens/penance_back.png' },
+};
+
+const SOUL_BACK_URL = ASSET_BASE + '/assets/cards/soul/soul_back.jpg';
+const MINION_BACK_URL = ASSET_BASE + '/assets/cards/minions/minion_back.jpg';
+
+const RANKS = [
+  { rank: 'A', value: 14, actionText: 'TAMPER 2. BANK 1 card discarded this way.' },
+  { rank: 'K', value: 13, actionText: 'Change Suit to any suit. RECYCLE 3.' },
+  { rank: 'Q', value: 12, actionText: 'Deal 2 💥 to any Enemy or heal any Character 2 ♥.' },
+  { rank: 'J', value: 11, actionText: '+-1, 2, or 3 card value.' },
+  { rank: '10', value: 10, actionText: 'TAMPER 4.' },
+  { rank: '9', value: 9, actionText: 'Change suit to any suit.' },
+  { rank: '8', value: 8, actionText: 'LOOT 4.' },
+  { rank: '7', value: 7, actionText: '+-1 or +-2 card value.' },
+  { rank: '6', value: 6, actionText: 'RECYCLE 3.' },
+  { rank: '5', value: 5, actionText: 'Deal 1 💥 to any Enemy or heal any Character 1 ♥.' },
+  { rank: '4', value: 4, actionText: 'LOOT 3.' },
+  { rank: '3', value: 3, actionText: '+-1 Card Value' },
+  { rank: '2', value: 2, actionText: 'TAMPER 2.' },
+];
+const SUITS = [
+  { suit: 'hearts', alignment: 'radiant', sym: '♥', color: '#e11d48' },
+  { suit: 'diamonds', alignment: 'radiant', sym: '♦', color: '#f59e0b' },
+  { suit: 'clubs', alignment: 'infernal', sym: '♣', color: '#38bdf8' },
+  { suit: 'spades', alignment: 'infernal', sym: '♠', color: '#a78bfa' },
+];
+const SUIT_MAP = Object.fromEntries(SUITS.map(s => [s.suit, s]));
+
+const ALL_SOUL_CARDS = SUITS.flatMap(({ suit, alignment }) =>
+  RANKS.map(({ rank, value, actionText }) => ({
+    id: `${suit}_${rank}`,
+    suit, rank, value, alignment, actionText,
+    image: `${ASSET_BASE}/assets/cards/soul/${suit}_${rank}.jpg`,
+  }))
+);
+const SOUL_DEF_MAP = Object.fromEntries(ALL_SOUL_CARDS.map(c => [c.id, c]));
+
+const ALL_MINIONS = [
+  { id: 'MI001', name: 'STAG', hp: 5, type: 'DEMON', image: `${ASSET_BASE}/assets/cards/minions/MI001_stag.jpg` },
+  { id: 'MI002', name: 'ACOLYTE', hp: 5, type: 'HUMAN', image: `${ASSET_BASE}/assets/cards/minions/MI002_acolyte.jpg` },
+  { id: 'MI003', name: 'WARDEN', hp: 5, type: 'ANGEL', image: `${ASSET_BASE}/assets/cards/minions/MI003_warden.jpg` },
+  { id: 'MI004', name: 'KEYMAKER', hp: 6, type: 'ANGEL', image: `${ASSET_BASE}/assets/cards/minions/MI004_keymaker.jpg` },
+  { id: 'MI005', name: 'HEISTMASTER', hp: 8, type: 'DEMON', image: `${ASSET_BASE}/assets/cards/minions/MI005_heistmaster.jpg` },
+  { id: 'MI006', name: 'DEVOTEE', hp: 5, type: 'HUMAN', image: `${ASSET_BASE}/assets/cards/minions/MI006_devotee.jpg` },
+  { id: 'MI007', name: 'GHOUL', hp: 3, type: 'DEMON', image: `${ASSET_BASE}/assets/cards/minions/MI007_ghoul.jpg` },
+  { id: 'MI008', name: 'CHERUB', hp: 5, type: 'ANGEL', image: `${ASSET_BASE}/assets/cards/minions/MI008_cherub.jpg` },
+  { id: 'MI009', name: 'TYCOON', hp: 7, type: 'HUMAN', image: `${ASSET_BASE}/assets/cards/minions/MI009_tycoon.jpg` },
+  { id: 'MI010', name: 'NIGHTMARE', hp: 6, type: 'DEMON', image: `${ASSET_BASE}/assets/cards/minions/MI010_nightmare.jpg` },
+  { id: 'MI011', name: 'RATTLER', hp: 5, type: 'DEMON', image: `${ASSET_BASE}/assets/cards/minions/MI011_rattler.jpg` },
+  { id: 'MI012', name: 'WRANGLER', hp: 6, type: 'HUMAN', image: `${ASSET_BASE}/assets/cards/minions/MI012_wrangler.jpg` },
+  { id: 'MI013', name: 'OSPREY', hp: 5, type: 'ANGEL', image: `${ASSET_BASE}/assets/cards/minions/MI013_osprey.jpg` },
+  { id: 'MI014', name: 'QUICKDRAW', hp: 4, type: 'HUMAN', image: `${ASSET_BASE}/assets/cards/minions/MI014_quickdraw.jpg` },
+  { id: 'MI015', name: 'DUSTER', hp: 5, type: 'DEMON', image: `${ASSET_BASE}/assets/cards/minions/MI015_duster.jpg` },
+  { id: 'MI016', name: 'GATEKEEPER', hp: 6, type: 'ANGEL', image: `${ASSET_BASE}/assets/cards/minions/MI016_gatekeeper.jpg` },
+  { id: 'MI017', name: 'SURGEON', hp: 5, type: 'HUMAN', image: `${ASSET_BASE}/assets/cards/minions/MI017_surgeon.jpg` },
+  { id: 'MI018', name: 'CONDUCTOR', hp: 6, type: 'DEMON', image: `${ASSET_BASE}/assets/cards/minions/MI018_conductor.jpg` },
+  { id: 'MI019', name: 'TRACKER', hp: 6, type: 'ANGEL', image: `${ASSET_BASE}/assets/cards/minions/MI019_tracker.jpg` },
+  { id: 'MI020', name: 'CRONE', hp: 5, type: 'HUMAN', image: `${ASSET_BASE}/assets/cards/minions/MI020_crone.jpg` },
+];
+const MINION_DEF_MAP = Object.fromEntries(ALL_MINIONS.map(m => [m.id, m]));
+
+const ALL_GATE_BOSSES = [
+  { id: 'G001', bossId: 'BB001', level: 1, minionReq: 1, gateName: 'THE BONEWAY', bossName: 'ANRAZA, IRONSCALE RACKETEER', bossHp: 6, unlockRequirement: '2x cards that sum to more than 12', gateImage: `${ASSET_BASE}/assets/cards/gates/G001.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB001.jpg` },
+  { id: 'G002', bossId: 'BB002', level: 2, minionReq: 2, gateName: 'PHANTASM PASTURE', bossName: 'THUNDERHORN', bossHp: 9, unlockRequirement: '2x cards that sum to less than 10', gateImage: `${ASSET_BASE}/assets/cards/gates/G002.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB002.jpg` },
+  { id: 'G003', bossId: 'BB003', level: 3, minionReq: 2, gateName: 'SERPENT CANYON DIVIDE', bossName: 'MIKA, THE MAMBA', bossHp: 10, unlockRequirement: '1x card of each suit', gateImage: `${ASSET_BASE}/assets/cards/gates/G003.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB003.jpg` },
+  { id: 'G004', bossId: 'BB004', level: 1, minionReq: 1, gateName: 'THE RIVER PASSAGE', bossName: 'THE FERRYMAN', bossHp: 6, unlockRequirement: '1x INFERNAL (CLUBS/SPADES), 1x RADIANT (DIAMONDS/HEARTS)', gateImage: `${ASSET_BASE}/assets/cards/gates/G004.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB004.jpg` },
+  { id: 'G005', bossId: 'BB005', level: 2, minionReq: 1, gateName: 'STIFLED ARCH', bossName: 'ERELIM, RADIANT RANGER', bossHp: 8, unlockRequirement: '1x DIAMOND and 1x SPADE', gateImage: `${ASSET_BASE}/assets/cards/gates/G005.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB005.jpg` },
+  { id: 'G006', bossId: 'BB006', level: 3, minionReq: 2, gateName: 'GATES OF FINAL JUDGEMENT', bossName: "ABRAHAM, DEATH'S DEALER", bossHp: 10, unlockRequirement: '3x Face Cards', gateImage: `${ASSET_BASE}/assets/cards/gates/G006.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB006.jpg` },
+  { id: 'G007', bossId: 'BB007', level: 1, minionReq: 1, gateName: 'LUMINOUS MINE', bossName: 'THE ARBITER', bossHp: 7, unlockRequirement: '2x DIAMONDS or 2x HEARTS', gateImage: `${ASSET_BASE}/assets/cards/gates/G007.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB007.jpg` },
+  { id: 'G008', bossId: 'BB008', level: 2, minionReq: 1, gateName: 'SANGUINE PILLARS', bossName: 'KALI, DESPERADO', bossHp: 8, unlockRequirement: '2x SPADES or 2x CLUBS', gateImage: `${ASSET_BASE}/assets/cards/gates/G008.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB008.jpg` },
+  { id: 'G009', bossId: 'BB009', level: 3, minionReq: 2, gateName: 'IRONSCALE MANOR', bossName: 'BALTHUS, IRONSCALE BARON', bossHp: 11, unlockRequirement: '3x cards, each with value less than 7', gateImage: `${ASSET_BASE}/assets/cards/gates/G009.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB009.jpg` },
+  { id: 'G010', bossId: 'BB010', level: 1, minionReq: 1, gateName: "CALIBAN'S PATH", bossName: 'CALIBAN, PILGRIM', bossHp: 6, unlockRequirement: '2x cards, each with a value over 7', gateImage: `${ASSET_BASE}/assets/cards/gates/G010.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB010.jpg` },
+  { id: 'G011', bossId: 'BB011', level: 2, minionReq: 2, gateName: "CALIBAN'S PRISON", bossName: 'CALIBAN, CAPTIVE', bossHp: 8, unlockRequirement: '2x INFERNAL cards, each with a value over 7', gateImage: `${ASSET_BASE}/assets/cards/gates/G011.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB011.jpg` },
+  { id: 'G012', bossId: 'BB012', level: 3, minionReq: 2, gateName: "CALIBAN'S NETHERSCAPE", bossName: 'CALIBAN, LOST SOUL', bossHp: 10, unlockRequirement: '3x cards that match the value of a River card', gateImage: `${ASSET_BASE}/assets/cards/gates/G012.jpg`, bossImage: `${ASSET_BASE}/assets/cards/bosses/BB012.jpg` },
+];
+const GATE_DEF_MAP = Object.fromEntries(ALL_GATE_BOSSES.map(g => [g.id, g]));
+
+const ALL_CHARACTERS = [
+  {
+    id: 'trench', name: 'Trench', maxHp: 13,
+    radiantImage: `${ASSET_BASE}/assets/cards/characters/trench_radiant.jpg`,
+    infernalImage: `${ASSET_BASE}/assets/cards/characters/trench_infernal.jpg`,
+    radiantTitle: 'Frontier Justice', infernalTitle: 'The Hothead',
+    radiantSpecialName: 'Peacemaker', radiantSpecialText: 'At the start of your Character Phase, if you have 6 or fewer ♥, gain a diamond token.',
+    infernalSpecialName: "Line 'Em Up", infernalSpecialText: 'At the start of your Character Phase, if you have 6 or fewer ♥, gain a +-1 token.',
+    abilities: [
+      { id: 'CA001', number: 1, name: 'Reckless Abandon', upgradeLevel: 2, tiers: [{ requirement: 'STRAIGHT (3)', effect: '3 💥' }, { requirement: 'STRAIGHT (4)', effect: '4 💥' }, { requirement: 'STRAIGHT (5)', effect: '4 💥, TARGET 2' }], special: 'Take 1 💥 unless this ability defeats an Enemy.' },
+      { id: 'CA002', number: 2, name: 'Frightening Visage', upgradeLevel: 2, tiers: [{ requirement: 'PAIR', effect: '2 💥, TAKE 1 💥' }, { requirement: 'TWO PAIRS', effect: '3 💥, TAKE 1 💥' }, { requirement: '3 OF A KIND', effect: '3 💥' }], special: 'Deal +1 💥 per face card used to activate this ability.' },
+      { id: 'CA003', number: 3, name: 'Second Wind', upgradeLevel: 3, tiers: [{ requirement: 'FLUSH (3)', effect: 'HEAL 1 ♥, RECYCLE 1' }, { requirement: 'FLUSH (4)', effect: 'HEAL 2 ♥, RECYCLE 2' }, { requirement: 'FLUSH (5)', effect: 'HEAL 3 ♥, RECYCLE 3' }], special: 'Double the healing and recycling if Trench has 6 or fewer ♥.' },
+      { id: 'CA004', number: 4, name: "Sheriff's Retribution", upgradeLevel: 3, tiers: [{ requirement: 'FULL HOUSE', effect: '3 💥' }, { requirement: 'FOUR OF A KIND', effect: '5 💥 TO ALL ENEMIES' }], special: 'Deal +1 💥 for each 2 💥 on Trench, rounded up. If the hand contains only Eights and Aces, instead deal +1 💥 per 1 💥 on Trench.' },
+    ],
+    upgrades: [
+      { level: 2, sideA: { ability1Name: 'Reckless Abandon', ability1Text: 'For each DIAMOND used, RECYCLE 1.', ability2Name: 'Frightening Visage', ability2Text: '+1 💥 for each INFERNAL set.' }, sideB: { ability1Name: 'Reckless Abandon', ability1Text: 'If the straight is INFERNAL, deal +2 💥, but take +1 💥 if this ability does not defeat an enemy.', ability2Name: 'Frightening Visage', ability2Text: 'If at least one RADIANT set is formed, each Character may search the lost pile for any face card and BANK it.' } },
+      { level: 3, sideA: { ability1Name: 'Second Wind', ability1Text: 'This ability also heals other Characters for half the amount, rounded up.', ability2Name: "Sheriff's Retribution", ability2Text: 'Gain 4x SPADE tokens.' }, sideB: { ability1Name: 'Second Wind', ability1Text: 'May deal 1 💥 to all Enemies and all Characters 3 💥 before the rest of this ability activates.', ability2Name: "Sheriff's Retribution", ability2Text: 'If this ability defeats an Enemy, Characters take no 💥 during the next Enemy Phase.' } },
+    ],
+  },
+  {
+    id: 'wren', name: 'Wren', maxHp: 12,
+    radiantImage: `${ASSET_BASE}/assets/cards/characters/wren_radiant.jpg`,
+    infernalImage: `${ASSET_BASE}/assets/cards/characters/wren_infernal.jpg`,
+    radiantTitle: "Beggar's Hope", infernalTitle: "Banker's Bane",
+    radiantSpecialName: 'Fill the Coffers', radiantSpecialText: 'After your draw step, LOOT 1. If you discard a Radiant card this way, BANK it.',
+    infernalSpecialName: 'Looter Shooter', infernalSpecialText: 'After your draw step, LOOT 1. If you discard an Infernal card this way, deal 1 💥 to any target.',
+    abilities: [
+      { id: 'CA005', number: 1, name: 'Hired Gun', upgradeLevel: 2, tiers: [{ requirement: 'PAIR', effect: '1 💥, BANK 1' }, { requirement: 'THREE OF A KIND', effect: '3 💥, BANK 1' }, { requirement: 'FOUR OF A KIND', effect: '4 💥, BANK 3' }] },
+      { id: 'CA006', number: 2, name: 'Healthy Finances', upgradeLevel: 2, tiers: [{ requirement: 'STRAIGHT (3)', effect: '1 💥, HEAL 1 ♥' }, { requirement: 'STRAIGHT (4)', effect: '2 💥, HEAL 2 ♥' }, { requirement: 'STRAIGHT (5)', effect: '3 💥, HEAL 2 ♥, RECYCLE 2' }], special: 'If there are 3 cards in your BANK, discard 1 to repeat this ability once.' },
+      { id: 'CA007', number: 3, name: 'Double Tap', upgradeLevel: 3, tiers: [{ requirement: 'FLUSH (3)', effect: '2 💥' }, { requirement: 'FLUSH (4)', effect: '3 💥' }, { requirement: 'FLUSH (5)', effect: '3 💥, TARGET 2' }], special: 'Double damage against Enemies that are already damaged.' },
+      { id: 'CA008', number: 4, name: 'Bankbuster', upgradeLevel: 3, tiers: [{ requirement: 'STRAIGHT (5), NO FACE CARDS', effect: '2 💥 TO ALL ENEMIES' }, { requirement: 'FLUSH (5), NO FACE CARDS', effect: '3 💥 TO ALL ENEMIES' }], special: 'Reveal the top card of the deck. Repeat this ability for each banked card you have with a higher value. Then discard your BANK.' },
+    ],
+    upgrades: [
+      { level: 2, sideA: { ability1Name: 'Hired Gun', ability1Text: 'Instead of BANKING, each Character may gain a number of +-1 tokens equal to the number of cards that would have been BANKED.', ability2Name: 'Healthy Finances', ability2Text: 'If your BANK contains 3 INFERNAL cards, this ability does +1 💥.' }, sideB: { ability1Name: 'Hired Gun', ability1Text: 'Instead of BANKING, you may deal +1 💥 for each card that would have been BANKED.', ability2Name: 'Healthy Finances', ability2Text: 'If your BANK contains 3 RADIANT cards, increase the healing and RECYCLING by 1.' } },
+      { level: 3, sideA: { ability1Name: 'Double Tap', ability1Text: 'If the flush is RADIANT, search the deck, discard, or lost pile for the 5 of HEARTS and BANK it.', ability2Name: 'Bankbuster', ability2Text: 'During the cleanup phase, for each INFERNAL card discarded to this ability, BANK 1 card of your choice from the lost pile.' }, sideB: { ability1Name: 'Double Tap', ability1Text: 'If the flush uses INFERNAL cards, each Character gains 1x SPADES or 1x CLUBS tokens.', ability2Name: 'Bankbuster', ability2Text: 'For each time this ability is repeated, RECYCLE 3.' } },
+    ],
+  },
+  {
+    id: 'ferhity', name: 'Ferhity', maxHp: 12,
+    radiantImage: `${ASSET_BASE}/assets/cards/characters/ferhity_radiant.jpg`,
+    infernalImage: `${ASSET_BASE}/assets/cards/characters/ferhity_infernal.jpg`,
+    radiantTitle: 'Guided Barman', infernalTitle: 'Haunted Tippler',
+    radiantSpecialName: 'Libation Insulation', radiantSpecialText: 'Once per Enemy Phase, you may discard a token to prevent up to 2 💥.',
+    infernalSpecialName: 'Tap Into Spirits', infernalSpecialText: 'Once during each of your Character Phases, you may discard two cards from the BANK that share a suit to gain a token of that suit.',
+    abilities: [
+      { id: 'CA009', number: 1, name: 'Happy Hour', upgradeLevel: 2, tiers: [{ requirement: 'STRAIGHT (3)', effect: '2 💥' }, { requirement: 'STRAIGHT (4)', effect: '3 💥' }, { requirement: 'STRAIGHT (5)', effect: '4 💥' }], special: 'Gain a suit change token of any one suit used to activate this ability.' },
+      { id: 'CA010', number: 2, name: 'Spirit & Chaser', upgradeLevel: 2, tiers: [{ requirement: 'FLUSH (3)', effect: 'GAIN A +-1 TOKEN' }, { requirement: 'FLUSH (4)', effect: 'RECYCLE 2, GAIN 2 +-1 TOKENS' }, { requirement: 'FLUSH (5)', effect: 'HEAL 2 ♥, RECYCLE 2, GAIN 2 +-1 TOKENS' }], special: 'Haunt an Enemy (place one of your tokens on them, they take 1 💥 at the end of each cleanup phase for each token on them).' },
+      { id: 'CA011', number: 3, name: 'On The House', upgradeLevel: 3, tiers: [{ requirement: 'TWO PAIRS', effect: '2 💥' }, { requirement: '3 OF A KIND', effect: '2 💥, TARGET 2' }, { requirement: 'TWO PAIRS, 1 RADIANT AND 1 INFERNAL', effect: '3 💥, TARGET 2' }], special: 'If a +-1 token was used to activate this ability, RECYCLE 2. If a suit change token was used, Haunt an Enemy with that token.' },
+      { id: 'CA012', number: 4, name: 'Last Call', upgradeLevel: 3, tiers: [{ requirement: 'STRAIGHT (4) FLUSH', effect: '3 💥' }, { requirement: 'STRAIGHT FLUSH (5)', effect: '4 💥' }], special: 'Gain any suit change token and a +-1 token. Then discard any number of tokens to repeat the 💥 of this ability that many times.' },
+    ],
+    upgrades: [
+      { level: 2, sideA: { ability1Name: 'Happy Hour', ability1Text: 'May reduce the 💥 by 1 to gain an additional suit change token of the same suit.', ability2Name: 'Spirit & Chaser', ability2Text: 'May choose to gain CLUBS or HEARTS tokens instead of +-1 tokens.' }, sideB: { ability1Name: 'Happy Hour', ability1Text: 'If this ability targets a HAUNTED Enemy, deal +1 💥 and heal any Character 1 ♥.', ability2Name: 'Spirit & Chaser', ability2Text: 'May HAUNT an additional time when activating this ability.' } },
+      { level: 3, sideA: { ability1Name: 'On The House', ability1Text: "If this ability defeats a HAUNTED minion, gain that minion's rewards twice.", ability2Name: 'Last Call', ability2Text: 'All Characters heal 1 ♥ for each token discarded to this ability.' }, sideB: { ability1Name: 'On The House', ability1Text: 'If this ability defeats a HAUNTED enemy, move up to 1 token from them onto another enemy.', ability2Name: 'Last Call', ability2Text: 'Before activating this ability, gain all tokens from all HAUNTED Enemies.' } },
+    ],
+  },
+  {
+    id: 'rime', name: 'Rime', maxHp: 11,
+    radiantImage: `${ASSET_BASE}/assets/cards/characters/rime_radiant.jpg`,
+    infernalImage: `${ASSET_BASE}/assets/cards/characters/rime_infernal.jpg`,
+    radiantTitle: 'Soothsinger', infernalTitle: 'Banshee',
+    radiantSpecialName: 'Thunderous Crescendo', radiantSpecialText: 'Once per game, when this Character reaches 0 ♥ deal 3 💥 to all Enemies.',
+    infernalSpecialName: "Banshee's Encore", infernalSpecialText: 'Once per game, when this Character would reach 0 ♥, instead set her ♥ to 1 and she takes no 💥 until the end of the next Cleanup Phase.',
+    abilities: [
+      { id: 'CA013', number: 1, name: 'High Note', upgradeLevel: 2, tiers: [{ requirement: 'PAIR', effect: '1 💥, HEAL 1 ♥' }, { requirement: 'TWO PAIRS', effect: '2 💥, HEAL 2 ♥' }, { requirement: 'THREE OF A KIND', effect: '3 💥, HEAL 3 ♥' }], special: 'May convert the 💥 into RECYCLING.' },
+      { id: 'CA014', number: 2, name: 'Upstage', upgradeLevel: 2, tiers: [{ requirement: 'FLUSH (3)', effect: '1 💥, TARGET 2' }, { requirement: 'FLUSH (4)', effect: '2 💥, TARGET 2' }, { requirement: 'FLUSH (5)', effect: '3 💥, TARGET 2' }], special: 'Double damage against Enemies that damaged Rime this turn.' },
+      { id: 'CA015', number: 3, name: 'Stunning Serenade', upgradeLevel: 3, tiers: [{ requirement: 'STRAIGHT (3)', effect: '2 💥' }, { requirement: 'STRAIGHT (4)', effect: '3 💥' }, { requirement: 'STRAIGHT (5)', effect: '4 💥' }], special: 'Enemies damaged by this ability cannot activate their strong ability next turn.' },
+      { id: 'CA016', number: 4, name: 'Witching Hour', upgradeLevel: 3, tiers: [{ requirement: 'FULL HOUSE', effect: 'HEAL 6 ♥' }, { requirement: 'FOUR OF A KIND', effect: 'HEAL 9 ♥' }], special: 'Any healing above max ♥ is converted to 💥 that you may distribute across any number of Enemies.' },
+    ],
+    upgrades: [
+      { level: 2, sideA: { ability1Name: 'High Note', ability1Text: 'If all cards used are 7 or higher, add +1 to both healing and 💥.', ability2Name: 'Upstage', ability2Text: 'If no Enemies take double damage, each Character gains a +-1 token.' }, sideB: { ability1Name: 'High Note', ability1Text: 'You may convert either the healing or damage to RECYCLING.', ability2Name: 'Upstage', ability2Text: 'If no Enemies take double damage, each Character gains 1x DIAMOND or 1x SPADES token.' } },
+      { level: 3, sideA: { ability1Name: 'Stunning Serenade', ability1Text: 'If an Enemy damaged would use strong ability next turn, they use no ability.', ability2Name: 'Witching Hour', ability2Text: 'If an Enemy damaged SHREDS cards next turn, they take 1 💥 per card SHREDDED.' }, sideB: { ability1Name: 'Stunning Serenade', ability1Text: 'If this ability defeats an Enemy, RECYCLE until 2 INFERNAL cards.', ability2Name: 'Witching Hour', ability2Text: 'Heal +2 ♥, and can distribute healing among any number of Characters.' } },
+    ],
+  },
+];
+const CHAR_DEF_MAP = Object.fromEntries(ALL_CHARACTERS.map(c => [c.id, c]));
+
+const KEYWORDS_REF = [
+  { term: 'TARGET X', desc: "Deal this effect's 💥 to X Enemies of your choice (default Target 1)." },
+  { term: 'SHRED X', desc: 'Place the top X Soul Deck cards directly into the Lost Pile.' },
+  { term: 'BANK X', desc: 'Reveal the top X Soul Deck cards and place them in your Bank (max 3).' },
+  { term: 'GATE X', desc: 'Reveal the top X Soul Deck cards and place any number on the current Gate. Discard the rest.' },
+  { term: 'LOOT X', desc: 'Draw top X Soul Deck cards to Hand, then discard X cards from Hand.' },
+  { term: 'RECYCLE X', desc: 'Shuffle the Lost Pile and place top X cards from it into Discard face up.' },
+  { term: 'TAMPER X', desc: 'Draw top X Soul Deck cards and replace any number of River cards with them. Discard the rest.' },
+  { term: 'HAUNT', desc: 'Place a Suit or ±1 token on an Enemy; they take 1 💥 per token at Cleanup.' },
+];
+
+const PHASES_REF = [
+  { step: 1, name: 'Deal Phase', summary: 'Deal the top 6 Soul Cards from the Soul Deck into the River.' },
+  { step: 2, name: 'Enemy Phase', summary: 'Activate Boss first, then Minions. Use Strong Ability if River meets requirement, else Weak.' },
+  { step: 3, name: 'Character Phase', summary: '1. Draw 3. 2. Play 1 to River, 1 for Action (Discard), 1 to Gate or Bank. 3. Activate 1 Ability (place Penance; Used River → Discard, Unused → Lost).' },
+  { step: 4, name: 'Cleanup Phase', summary: '1. Reveal Minions to meet Gate/Boss Minion Req. 2. If Gate unlocked, discard its cards and flip to Boss. 3. Pass turn.' },
+];
+
+// ============================================================================
+// 2. SYNTHESIZED WEB AUDIO SFX ENGINE (Balatro / Card Tabletop Tactile Feel)
+// ============================================================================
+const SFX = (() => {
+  let ctx = null;
+  let muted = false;
+  function ensure() {
+    if (muted) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ctx = new AC();
+    }
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function playTone(freq, endFreq, dur, type = 'triangle', gainVal = 0.12) {
+    const c = ensure(); if (!c) return;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, c.currentTime);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), c.currentTime + dur);
+    g.gain.setValueAtTime(gainVal, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(); o.stop(c.currentTime + dur);
+  }
+  function noiseBurst(dur = 0.08, gainVal = 0.08, filterFreq = 1800) {
+    const c = ensure(); if (!c) return;
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = c.createBufferSource(); src.buffer = buf;
+    const flt = c.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = filterFreq;
+    const g = c.createGain(); g.gain.value = gainVal;
+    src.connect(flt); flt.connect(g); g.connect(c.destination);
+    src.start();
+  }
+  return {
+    toggleMute() { muted = !muted; return muted; },
+    isMuted() { return muted; },
+    deal() { noiseBurst(0.07, 0.09, 2400); playTone(320, 520, 0.06, 'sine', 0.05); },
+    slam() { noiseBurst(0.09, 0.14, 700); playTone(140, 48, 0.12, 'triangle', 0.16); },
+    select() { playTone(520, 740, 0.07, 'sine', 0.08); },
+    deselect() { playTone(460, 320, 0.06, 'sine', 0.06); },
+    token() { playTone(1200, 1650, 0.08, 'sine', 0.08); playTone(880, 1100, 0.10, 'triangle', 0.05); },
+    damage() { noiseBurst(0.14, 0.16, 450); playTone(130, 36, 0.18, 'sawtooth', 0.14); },
+    heal() { playTone(440, 660, 0.16, 'sine', 0.09); setTimeout(() => playTone(660, 880, 0.18, 'sine', 0.08), 60); },
+    bossFlip() {
+      playTone(196, 294, 0.35, 'sawtooth', 0.09);
+      setTimeout(() => playTone(294, 440, 0.4, 'triangle', 0.11), 90);
+      setTimeout(() => playTone(440, 587, 0.45, 'sine', 0.10), 180);
+    },
+    shred() { noiseBurst(0.22, 0.15, 1100); playTone(260, 70, 0.22, 'sawtooth', 0.08); },
+  };
+})();
+
+// ============================================================================
+// 3. GAME STATE & PURE RULES ENGINE
+// ============================================================================
+const SAVE_KEY = 'drawing_dead_3d_save_v1';
+let gameState = null;
+let undoStack = [];
+let viewedPlayerIndex = 0;
+let stampModeToken = null; // null or TokenType
+let setupConfig = { playerCount: 1, characters: ['trench', 'wren'], difficulty: 'normal' };
+
+function uid(prefix = 'id') {
+  return `${prefix}_${Math.random().toString(36).slice(2, 8)}_${Date.now().toString(36).slice(-3)}`;
+}
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function emptyTokens() {
+  return { diamond: 0, heart: 0, club: 0, spade: 0, plus1: 0, minus1: 0 };
+}
+function getEffectiveSuit(card) {
+  const suits = card.tokens.filter(t => t === 'diamond' || t === 'heart' || t === 'club' || t === 'spade');
+  if (suits.length > 0) {
+    const last = suits[suits.length - 1];
+    return { diamond: 'diamonds', heart: 'hearts', club: 'clubs', spade: 'spades' }[last];
+  }
+  return SOUL_DEF_MAP[card.cardId].suit;
+}
+function getEffectiveValue(card) {
+  const base = SOUL_DEF_MAP[card.cardId].value;
+  return base + card.tokens.reduce((s, t) => s + (t === 'plus1' ? 1 : t === 'minus1' ? -1 : 0), 0);
+}
+function formatValueLabel(v) {
+  if (v === 14) return 'A';
+  if (v === 13) return 'K';
+  if (v === 12) return 'Q';
+  if (v === 11) return 'J';
+  return String(v);
+}
+function getActiveGateIndex(gateStack) {
+  const i = gateStack.findIndex(g => !g.defeated);
+  return i === -1 ? gateStack.length - 1 : i;
+}
+function getActivePlayer() {
+  return gameState.players[viewedPlayerIndex] || gameState.players[0];
+}
+function formatTime() {
+  return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function createNewGame(opts) {
+  const soulDeck = shuffle(ALL_SOUL_CARDS).map(c => ({ uid: uid('sc'), cardId: c.id, tokens: [], selected: false }));
+  const minionDeck = shuffle(ALL_MINIONS.map(m => m.id));
+  const levels = DIFFICULTY_LEVELS[opts.difficulty];
+  const used = new Set();
+  const gateStack = levels.map(lvl => {
+    const pick = shuffle(ALL_GATE_BOSSES.filter(g => g.level === lvl && !used.has(g.id)))[0];
+    used.add(pick.id);
+    return { uid: uid('gb'), gateBossId: pick.id, flippedToBoss: false, damage: 0, cardsOnGate: [], tokens: [], defeated: false };
+  });
+  const firstGate = GATE_DEF_MAP[gateStack[0].gateBossId];
+  const activeMinions = [];
+  for (let i = 0; i < firstGate.minionReq; i++) {
+    const mId = minionDeck.shift();
+    if (mId) activeMinions.push({ uid: uid('en'), minionId: mId, damage: 0, tokens: [] });
+  }
+  const makePlayer = (idx, charId) => ({
+    playerIndex: idx, characterId: charId, side: 'radiant', damage: 0,
+    hand: [], bank: [], tokens: emptyTokens(),
+    penanceOnAbility: null, penanceFlipped: false,
+    abilityPlusMinusTokens: { 1: 0, 2: 0, 3: 0, 4: 0 },
+    lvl2Upgrade: 'none', lvl3Upgrade: 'none', specialUsed: false,
+  });
+  const players = [makePlayer(0, opts.characters[0])];
+  if (opts.playerCount === 2) players.push(makePlayer(1, opts.characters[1] || 'wren'));
+
+  return {
+    version: 1, gameStarted: true,
+    playerCount: opts.playerCount, difficulty: opts.difficulty, variants: opts.variants,
+    turnNumber: 1, phase: 'deal', activePlayerIndex: 0,
+    players, soulDeck, discardPile: [], lostPile: [], river: [], revealedTray: [],
+    minionDeck, minionDiscard: [], activeMinions, gateStack,
+    logs: [{ id: uid('log'), time: formatTime(), text: `Table set (${opts.difficulty.toUpperCase()}, ${opts.playerCount}P). Gate 1: ${firstGate.gateName}.` }],
+  };
+}
+
+function saveToStorage() {
+  if (!gameState) return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(gameState)); } catch (e) {}
+}
+function loadFromStorage() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+
+function showToast(msg, tone = 'gold') {
+  const wrap = document.getElementById('toast-wrap');
+  const el = document.createElement('div');
+  const border = tone === 'crimson' ? 'border-rose-400/60 text-rose-200' : tone === 'sky' ? 'border-sky-400/60 text-sky-200' : 'border-amber-400/60 text-amber-200';
+  el.className = `toast-anim glass-dark px-3.5 py-1.5 rounded-full text-xs font-semibold ${border}`;
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2100);
+}
+
+function mutateState(logText, updater, sfxName = null) {
+  if (!gameState) return;
+  undoStack.push(JSON.stringify(gameState));
+  if (undoStack.length > 35) undoStack.shift();
+  const next = updater(JSON.parse(JSON.stringify(gameState)));
+  if (logText) {
+    next.logs.unshift({ id: uid('log'), time: formatTime(), text: logText });
+    if (next.logs.length > 80) next.logs.pop();
+  }
+  gameState = next;
+  saveToStorage();
+  if (sfxName && SFX[sfxName]) SFX[sfxName]();
+  syncAll();
+}
+
+function handleUndo() {
+  if (!undoStack.length) { showToast('Nothing to undo', 'crimson'); return; }
+  gameState = JSON.parse(undoStack.pop());
+  saveToStorage();
+  SFX.deselect();
+  showToast('Undid last action');
+  syncAll();
+}
+
+// ============================================================================
+// 4. THREE.JS 3D ENGINE — TEXTURES, ARENA, CARDS, TOKENS, PARTICLES, CAMERA
+// ============================================================================
+let scene, camera, renderer, raycaster;
+let pointerNDC = new THREE.Vector2(99, 99);
+let mouseNorm = { x: 0, y: 0 };
+let hoveredEntity = null;
+let cameraPreset = 0; // 0: Duel, 1: Tactical Top, 2: Cinematic Low
+let camYawOffset = 0, camPitchOffset = 0;
+let isDraggingTable = false, dragStart = { x: 0, y: 0 }, dragMoved = false;
+
+const CAM_PRESETS = [
+  { name: 'Duel',      pos: new THREE.Vector3(0, 12.2, 11.4), look: new THREE.Vector3(0, 0.2, 0.6) },
+  { name: 'Tactical',  pos: new THREE.Vector3(0, 16.5, 4.2),  look: new THREE.Vector3(0, 0, -0.4) },
+  { name: 'Cinematic', pos: new THREE.Vector3(0, 8.6, 13.8),  look: new THREE.Vector3(0, 0.6, -0.8) },
+];
+
+const textureCache = new Map();
+const textureLoader = new THREE.TextureLoader();
+textureLoader.setCrossOrigin('anonymous');
+
+// Crisp procedural fallback texture while real GitHub card art streams in
+function makeFallbackTexture(title, subtitle, accent = '#d99b38', bg1 = '#1f1318', bg2 = '#0f090c') {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 360;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 256, 360);
+  grad.addColorStop(0, bg1); grad.addColorStop(1, bg2);
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 360);
+  g.strokeStyle = accent; g.lineWidth = 8; g.strokeRect(10, 10, 236, 340);
+  g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 2; g.strokeRect(20, 20, 216, 320);
+  g.fillStyle = accent; g.font = 'bold 34px Georgia, serif'; g.textAlign = 'center';
+  g.fillText(title.slice(0, 12), 128, 165);
+  g.fillStyle = '#e7dcc8'; g.font = '600 18px Inter, sans-serif';
+  g.fillText(subtitle.slice(0, 20), 128, 210);
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function getCardTexture(url, fallbackTitle = 'CARD', fallbackSub = '', accent = '#d99b38') {
+  if (textureCache.has(url)) return textureCache.get(url);
+  const fallback = makeFallbackTexture(fallbackTitle, fallbackSub, accent);
+  textureCache.set(url, fallback);
+  textureLoader.load(url, (loaded) => {
+    loaded.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+    loaded.minFilter = THREE.LinearMipmapLinearFilter;
+    loaded.encoding = THREE.sRGBEncoding;
+    textureCache.set(url, loaded);
+    // Update any existing meshes using this url
+    for (const obj of cardMeshes.values()) {
+      if (obj.frontUrl === url) { obj.frontMat.map = loaded; obj.frontMat.needsUpdate = true; }
+      if (obj.backUrl === url)  { obj.backMat.map = loaded;  obj.backMat.needsUpdate = true; }
+    }
+    if (deckMeshes.soul && deckMeshes.soul.topUrl === url) {
+      deckMeshes.soul.topMat.map = loaded; deckMeshes.soul.topMat.needsUpdate = true;
+    }
+    if (deckMeshes.minion && deckMeshes.minion.topUrl === url) {
+      deckMeshes.minion.topMat.map = loaded; deckMeshes.minion.topMat.needsUpdate = true;
+    }
+  });
+  return fallback;
+}
+
+function makeArenaTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 1024;
+  const g = c.getContext('2d');
+  // Rich deep mahogany-crimson dueling felt
+  const rad = g.createRadialGradient(512, 512, 60, 512, 512, 560);
+  rad.addColorStop(0, '#2a151b');
+  rad.addColorStop(0.55, '#190d11');
+  rad.addColorStop(1, '#0c0608');
+  g.fillStyle = rad; g.fillRect(0, 0, 1024, 1024);
+
+  // Subtle woven noise
+  g.fillStyle = 'rgba(255,220,160,0.015)';
+  for (let i = 0; i < 6000; i++) {
+    g.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2);
+  }
+
+  // Master Duel / Occult Western geometric rings & lanes
+  g.strokeStyle = 'rgba(217, 169, 88, 0.22)';
+  g.lineWidth = 3;
+  g.beginPath(); g.arc(512, 500, 340, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(217, 169, 88, 0.12)';
+  g.lineWidth = 1.5;
+  g.beginPath(); g.arc(512, 500, 360, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(512, 500, 210, 0, Math.PI * 2); g.stroke();
+
+  // Horizontal zone divider lines
+  g.strokeStyle = 'rgba(217, 169, 88, 0.18)';
+  g.lineWidth = 2;
+  g.beginPath(); g.moveTo(80, 310); g.lineTo(944, 310); g.stroke();
+  g.beginPath(); g.moveTo(80, 675); g.lineTo(944, 675); g.stroke();
+
+  // Engraved River 6-slot outlines
+  g.strokeStyle = 'rgba(245, 195, 105, 0.26)';
+  g.lineWidth = 2;
+  for (let i = 0; i < 6; i++) {
+    const x = 188 + i * 112;
+    g.strokeRect(x, 425, 92, 134);
+  }
+
+  // Outer brass border
+  g.strokeStyle = 'rgba(217, 169, 88, 0.45)';
+  g.lineWidth = 6;
+  g.strokeRect(24, 24, 976, 976);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function makeTokenChipTexture(tokenType) {
+  const meta = TOKEN_META[tokenType] || TOKEN_META.plus1;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#181014';
+  g.beginPath(); g.arc(64, 64, 60, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = meta.color; g.lineWidth = 10;
+  g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 2;
+  g.setLineDash([8, 6]);
+  g.beginPath(); g.arc(64, 64, 44, 0, Math.PI * 2); g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = meta.color;
+  g.font = 'bold 54px Inter, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(meta.sym, 64, 68);
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+const chipTexCache = {};
+function getChipTexture(t) {
+  if (!chipTexCache[t]) chipTexCache[t] = makeTokenChipTexture(t);
+  return chipTexCache[t];
+}
+
+// 3D Particle System (Embers + Action Bursts)
+let ambientEmbers = null;
+const burstParticles = [];
+
+function spawnBurst(pos, colorHex = 0xf5b94e, count = 22, speed = 0.09) {
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array(count * 3);
+  const vels = [];
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = pos.x;
+    positions[i * 3 + 1] = pos.y + 0.2;
+    positions[i * 3 + 2] = pos.z;
+    const ang = Math.random() * Math.PI * 2;
+    const sp = speed * (0.4 + Math.random() * 0.9);
+    vels.push(new THREE.Vector3(Math.cos(ang) * sp, 0.04 + Math.random() * 0.09, Math.sin(ang) * sp));
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({ color: colorHex, size: 0.24, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+  const pts = new THREE.Points(geo, mat);
+  scene.add(pts);
+  burstParticles.push({ pts, vels, life: 1.0 });
+}
+
+// 3D Card & Deck Registry
+const cardMeshes = new Map(); // key -> { group, mesh, frontMat, backMat, glowMat, tokenGroup, frontUrl, backUrl, targetPos, targetRot, targetScale, meta, shake }
+const deckMeshes = {};        // soul, discard, lost, minion
+const interactables = [];     // meshes for raycasting
+
+const CARD_W = 1.68, CARD_H = 2.42, CARD_D = 0.045;
+const cardBoxGeo = new THREE.BoxGeometry(CARD_W, CARD_D, CARD_H);
+const glowPlaneGeo = new THREE.PlaneGeometry(CARD_W + 0.24, CARD_H + 0.24);
+const chipGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.06, 20);
+const edgeMat = new THREE.MeshStandardMaterial({ color: 0xc9a35e, roughness: 0.35, metalness: 0.6 });
+
+function createCardEntity(key, frontUrl, backUrl, fallbackTitle, fallbackSub, accent, scaleMult = 1.0) {
+  const group = new THREE.Group();
+  const frontTex = getCardTexture(frontUrl, fallbackTitle, fallbackSub, accent);
+  const backTex = getCardTexture(backUrl, 'DRAWING DEAD', '', '#9c6a24');
+
+  const frontMat = new THREE.MeshStandardMaterial({ map: frontTex, roughness: 0.32, metalness: 0.14 });
+  const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.42, metalness: 0.18 });
+  // BoxGeometry material order: +x, -x, +y (top/front), -y (bottom/back), +z, -z
+  const mesh = new THREE.Mesh(cardBoxGeo, [edgeMat, edgeMat, frontMat, backMat, edgeMat, edgeMat]);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData = { entityKey: key };
+  group.add(mesh);
+
+  // Subtle selection / hover aura rim beneath card
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: 0xf6c453, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  const glowMesh = new THREE.Mesh(glowPlaneGeo, glowMat);
+  glowMesh.rotation.x = -Math.PI / 2;
+  glowMesh.position.y = -0.03;
+  group.add(glowMesh);
+
+  const tokenGroup = new THREE.Group();
+  group.add(tokenGroup);
+
+  group.position.set(-7.5, 1.5, -0.3); // Spawn near Soul Deck for deal arc
+  group.scale.setScalar(scaleMult);
+  scene.add(group);
+
+  const entity = {
+    key, group, mesh, frontMat, backMat, glowMat, tokenGroup,
+    frontUrl, backUrl,
+    targetPos: new THREE.Vector3(),
+    targetRot: new THREE.Euler(),
+    targetScale: scaleMult,
+    baseScale: scaleMult,
+    selected: false,
+    meta: {},
+    shake: 0,
+    tokensKey: '',
+  };
+  cardMeshes.set(key, entity);
+  return entity;
+}
+
+function updateCardTokens3D(entity, tokens) {
+  const key = (tokens || []).join(',');
+  if (entity.tokensKey === key) return;
+  entity.tokensKey = key;
+  while (entity.tokenGroup.children.length) entity.tokenGroup.remove(entity.tokenGroup.children[0]);
+  if (!tokens || !tokens.length) return;
+  tokens.forEach((t, i) => {
+    const tex = getChipTexture(t);
+    const sideMat = new THREE.MeshStandardMaterial({ color: TOKEN_META[t]?.color || '#eab308', roughness: 0.3, metalness: 0.5 });
+    const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.25 });
+    const chip = new THREE.Mesh(chipGeo, [sideMat, topMat, sideMat]);
+    const col = i % 3, row = Math.floor(i / 3);
+    chip.position.set(-0.48 + col * 0.48, 0.06 + Math.floor(i / 6) * 0.065, -0.78 + row * 0.48);
+    chip.castShadow = true;
+    entity.tokenGroup.add(chip);
+  });
+}
+
+function createDeckStack(id, x, z, topUrl, accent, label) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const topTex = getCardTexture(topUrl, label, '', accent);
+  const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4, metalness: 0.15 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: 0x3b2824, roughness: 0.7 });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, 0.5, CARD_H), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+  mesh.position.y = 0.25;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData = { deckId: id };
+  group.add(mesh);
+
+  // Pedestal rim
+  const rim = new THREE.Mesh(
+    new THREE.RingGeometry(1.15, 1.28, 32),
+    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+  );
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.y = 0.015;
+  group.add(rim);
+
+  scene.add(group);
+  deckMeshes[id] = { id, group, mesh, topMat, topUrl, rim, label };
+}
+
+function initThree() {
+  const container = document.getElementById('canvas-container');
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0608);
+  scene.fog = new THREE.FogExp2(0x0b0608, 0.022);
+
+  camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.copy(CAM_PRESETS[0].pos);
+  camera.lookAt(CAM_PRESETS[0].look);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  container.appendChild(renderer.domElement);
+
+  raycaster = new THREE.Raycaster();
+
+  // Lighting: Warm Western Lantern Key + Dramatic Crimson Boss Rim + Cool Fill
+  scene.add(new THREE.AmbientLight(0xffe9cf, 0.62));
+
+  const keyLight = new THREE.DirectionalLight(0xffdfaa, 1.05);
+  keyLight.position.set(4, 16, 8);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 35;
+  keyLight.shadow.camera.left = -14;
+  keyLight.shadow.camera.right = 14;
+  keyLight.shadow.camera.top = 12;
+  keyLight.shadow.camera.bottom = -12;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const bossLight = new THREE.PointLight(0xff4d4d, 1.4, 22);
+  bossLight.position.set(5.5, 4.5, -5.8);
+  scene.add(bossLight);
+
+  const soulLight = new THREE.PointLight(0x60a5fa, 0.9, 18);
+  soulLight.position.set(-7.5, 4.0, -0.5);
+  scene.add(soulLight);
+
+  // 3D Dueling Tabletop
+  const tableGeo = new THREE.BoxGeometry(24, 0.8, 17);
+  const arenaTex = makeArenaTexture();
+  const tableTopMat = new THREE.MeshStandardMaterial({ map: arenaTex, roughness: 0.78, metalness: 0.08 });
+  const tableWoodMat = new THREE.MeshStandardMaterial({ color: 0x261412, roughness: 0.55, metalness: 0.2 });
+  const tableMesh = new THREE.Mesh(tableGeo, [tableWoodMat, tableWoodMat, tableTopMat, tableWoodMat, tableWoodMat, tableWoodMat]);
+  tableMesh.position.y = -0.4;
+  tableMesh.receiveShadow = true;
+  scene.add(tableMesh);
+
+  // Brass Gate Pedestal on Far-Right
+  const pedGeo = new THREE.CylinderGeometry(1.75, 2.0, 0.22, 6);
+  const pedMat = new THREE.MeshStandardMaterial({ color: 0x2b1819, roughness: 0.4, metalness: 0.55 });
+  const ped = new THREE.Mesh(pedGeo, pedMat);
+  ped.position.set(5.8, 0.11, -5.0);
+  ped.receiveShadow = true;
+  scene.add(ped);
+
+  const pedRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.78, 1.96, 6),
+    new THREE.MeshBasicMaterial({ color: 0xd99b38, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+  );
+  pedRing.rotation.x = -Math.PI / 2;
+  pedRing.position.set(5.8, 0.23, -5.0);
+  scene.add(pedRing);
+
+  // Create 4 Physical Deck Stacks
+  createDeckStack('minion',  -6.4, -5.0, MINION_BACK_URL, 0xe11d48, 'MINIONS');
+  createDeckStack('soul',    -7.4, -0.3, SOUL_BACK_URL,   0x38bdf8, 'SOUL DECK');
+  createDeckStack('discard', -7.4,  2.6, SOUL_BACK_URL,   0x22c55e, 'DISCARD');
+  createDeckStack('lost',     7.4,  0.4, SOUL_BACK_URL,   0xf43f5e, 'LOST PILE');
+
+  // Floating Ambient Embers (Balatro / Occult atmosphere)
+  const eCount = 90;
+  const ePos = new Float32Array(eCount * 3);
+  for (let i = 0; i < eCount; i++) {
+    ePos[i * 3] = (Math.random() - 0.5) * 22;
+    ePos[i * 3 + 1] = 0.4 + Math.random() * 6.5;
+    ePos[i * 3 + 2] = (Math.random() - 0.5) * 15;
+  }
+  const eGeo = new THREE.BufferGeometry();
+  eGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
+  const eMat = new THREE.PointsMaterial({ color: 0xffb84d, size: 0.11, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+  ambientEmbers = new THREE.Points(eGeo, eMat);
+  scene.add(ambientEmbers);
+
+  bindCanvasEvents(container);
+  window.addEventListener('resize', onResize);
+  animate();
+}
+
+function onResize() {
+  if (!camera || !renderer) return;
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+// ============================================================================
+// 5. SYNC 3D SCENE WITH GAME STATE (Positions, Rotations, Scales, Piles)
+// ============================================================================
+function sync3DScene() {
+  if (!gameState) return;
+  const activeKeys = new Set();
+  const activeGateIdx = getActiveGateIndex(gameState.gateStack);
+  const activeGate = gameState.gateStack[activeGateIdx];
+  const gateDef = GATE_DEF_MAP[activeGate.gateBossId];
+  const player = getActivePlayer();
+  const charDef = CHAR_DEF_MAP[player.characterId];
+
+  // --- A. Update Deck Stack Heights & Top Art ---
+  const setStack = (id, count, topCardId = null) => {
+    const d = deckMeshes[id]; if (!d) return;
+    const h = Math.max(0.06, Math.min(0.85, count * 0.016));
+    d.mesh.scale.y = h / 0.5;
+    d.mesh.position.y = h / 2;
+    d.mesh.visible = count > 0;
+    d.rim.material.opacity = count > 0 ? 0.35 : 0.12;
+    if (topCardId && SOUL_DEF_MAP[topCardId]) {
+      const url = SOUL_DEF_MAP[topCardId].image;
+      if (d.topUrl !== url) {
+        d.topUrl = url;
+        d.topMat.map = getCardTexture(url, SOUL_DEF_MAP[topCardId].rank, SOUL_DEF_MAP[topCardId].suit);
+        d.topMat.needsUpdate = true;
+      }
+    }
+  };
+  setStack('soul', gameState.soulDeck.length);
+  setStack('minion', gameState.minionDeck.length);
+  setStack('discard', gameState.discardPile.length, gameState.discardPile[0]?.cardId);
+  setStack('lost', gameState.lostPile.length, gameState.lostPile[0]?.cardId);
+
+  // --- B. Gate / Boss 3D Card (Double-Sided! Flip animates rotation.z) ---
+  {
+    const key = `gate_${activeGate.uid}`;
+    activeKeys.add(key);
+    let ent = cardMeshes.get(key);
+    if (!ent) {
+      ent = createCardEntity(key, gateDef.gateImage, gateDef.bossImage, gateDef.gateName, `LV ${gateDef.level}`, '#f59e0b', 1.28);
+      ent.group.position.set(5.8, 2.5, -5.0);
+    }
+    // Front (+Y) = Gate, Back (-Y) = Boss
+    if (ent.frontUrl !== gateDef.gateImage) {
+      ent.frontUrl = gateDef.gateImage;
+      ent.frontMat.map = getCardTexture(gateDef.gateImage, gateDef.gateName, `LV ${gateDef.level}`, '#f59e0b');
+      ent.frontMat.needsUpdate = true;
+    }
+    if (ent.backUrl !== gateDef.bossImage) {
+      ent.backUrl = gateDef.bossImage;
+      ent.backMat.map = getCardTexture(gateDef.bossImage, gateDef.bossName, `HP ${gateDef.bossHp}`, '#ef4444');
+      ent.backMat.needsUpdate = true;
+    }
+    ent.targetPos.set(5.8, activeGate.flippedToBoss ? 0.62 : 0.45, -5.0);
+    // Flip 180 deg around Z to show Boss side (+tilt toward camera)
+    ent.targetRot.set(activeGate.flippedToBoss ? -0.26 : 0.26, 0, activeGate.flippedToBoss ? Math.PI : 0);
+    ent.targetScale = 1.28;
+    ent.selected = activeGate.flippedToBoss;
+    ent.glowMat.color.setHex(activeGate.flippedToBoss ? 0xef4444 : 0xf5b94e);
+    ent.meta = { zone: 'gate', gate: activeGate, def: gateDef };
+    updateCardTokens3D(ent, activeGate.tokens);
+  }
+
+  // --- C. Cards Stacked on Gate ---
+  activeGate.cardsOnGate.forEach((card, i) => {
+    const key = `card_${card.uid}`;
+    activeKeys.add(key);
+    const def = SOUL_DEF_MAP[card.cardId];
+    let ent = cardMeshes.get(key);
+    if (!ent) ent = createCardEntity(key, def.image, SOUL_BACK_URL, `${def.rank}${SUIT_MAP[def.suit].sym}`, def.suit, SUIT_MAP[def.suit].color, 0.72);
+    ent.targetPos.set(3.25 + (i % 3) * 0.55, 0.25 + i * 0.08, -3.55 + Math.floor(i / 3) * 0.45);
+    ent.targetRot.set(0.12, -0.1 + i * 0.08, 0);
+    ent.targetScale = 0.72;
+    ent.selected = false;
+    ent.meta = { zone: 'gateCard', card, gateUid: activeGate.uid, def };
+    updateCardTokens3D(ent, []);
+  });
+
+  // --- D. Active Minions (Far Center Row) ---
+  const mCount = gameState.activeMinions.length;
+  gameState.activeMinions.forEach((enemy, i) => {
+    const key = `minion_${enemy.uid}`;
+    activeKeys.add(key);
+    const def = MINION_DEF_MAP[enemy.minionId];
+    let ent = cardMeshes.get(key);
+    if (!ent) {
+      ent = createCardEntity(key, def.image, MINION_BACK_URL, def.name, `${def.type} · ${def.hp}HP`, '#e11d48', 1.05);
+      ent.group.position.set(-6.4, 1.5, -5.0); // Fly from Minion Deck
+    }
+    const spacing = Math.min(2.35, 8.2 / Math.max(1, mCount));
+    const x = -1.2 + (i - (mCount - 1) / 2) * spacing;
+    ent.targetPos.set(x, 0.32, -4.85);
+    ent.targetRot.set(0.28, 0, 0);
+    ent.targetScale = 1.05;
+    ent.selected = false;
+    ent.glowMat.color.setHex(0xe11d48);
+    ent.meta = { zone: 'minion', enemy, def };
+    updateCardTokens3D(ent, enemy.tokens);
+  });
+
+  // --- E. The River (Center Arc — Master Duel / Balatro Zone) ---
+  const rCount = gameState.river.length;
+  gameState.river.forEach((card, i) => {
+    const key = `card_${card.uid}`;
+    activeKeys.add(key);
+    const def = SOUL_DEF_MAP[card.cardId];
+    let ent = cardMeshes.get(key);
+    if (!ent) ent = createCardEntity(key, def.image, SOUL_BACK_URL, `${def.rank}${SUIT_MAP[def.suit].sym}`, def.suit, SUIT_MAP[def.suit].color, 1.02);
+    const spacing = Math.min(2.02, 11.4 / Math.max(1, rCount));
+    const offset = i - (rCount - 1) / 2;
+    const x = offset * spacing;
+    const arcZ = -0.35 + Math.abs(offset) * 0.08;
+    const liftY = card.selected ? 0.58 : 0.12;
+    ent.targetPos.set(x, liftY, arcZ);
+    ent.targetRot.set(card.selected ? 0.22 : 0.06, -offset * 0.025, 0);
+    ent.targetScale = card.selected ? 1.09 : 1.02;
+    ent.selected = !!card.selected;
+    ent.glowMat.color.setHex(0xf6c453);
+    ent.meta = { zone: 'river', card, def };
+    updateCardTokens3D(ent, card.tokens);
+  });
+
+  // --- F. Revealed Tray (Elevated Floating Arc right in front!) ---
+  const revCount = gameState.revealedTray.length;
+  gameState.revealedTray.forEach((card, i) => {
+    const key = `card_${card.uid}`;
+    activeKeys.add(key);
+    const def = SOUL_DEF_MAP[card.cardId];
+    let ent = cardMeshes.get(key);
+    if (!ent) ent = createCardEntity(key, def.image, SOUL_BACK_URL, `${def.rank}${SUIT_MAP[def.suit].sym}`, def.suit, '#38bdf8', 1.05);
+    const offset = i - (revCount - 1) / 2;
+    ent.targetPos.set(offset * 2.1, 3.1, 1.6);
+    ent.targetRot.set(0.58, -offset * 0.08, 0);
+    ent.targetScale = 1.08;
+    ent.selected = true;
+    ent.glowMat.color.setHex(0x38bdf8);
+    ent.meta = { zone: 'revealed', card, def };
+    updateCardTokens3D(ent, []);
+  });
+
+  // --- G. Player Character Card (Near-Left Brass Stand) ---
+  {
+    const key = `char_${player.playerIndex}_${player.characterId}`;
+    activeKeys.add(key);
+    let ent = cardMeshes.get(key);
+    if (!ent) {
+      ent = createCardEntity(key, charDef.radiantImage, charDef.infernalImage, charDef.name, charDef.radiantTitle, '#f59e0b', 0.96);
+      ent.group.position.set(-5.6, 1.0, 4.4);
+    }
+    const isInf = player.side === 'infernal';
+    ent.targetPos.set(-5.7, 0.55, 4.2);
+    ent.targetRot.set(isInf ? -0.45 : 0.45, 0.24, isInf ? Math.PI : 0);
+    ent.targetScale = 0.96;
+    ent.selected = false;
+    ent.glowMat.color.setHex(isInf ? 0xef4444 : 0xf5b94e);
+    ent.meta = { zone: 'character', player, def: charDef };
+    updateCardTokens3D(ent, []);
+  }
+
+  // --- H. Player Hand (Balatro / LoR Curved 3D Fan at Bottom!) ---
+  const hCount = player.hand.length;
+  player.hand.forEach((card, i) => {
+    const key = `card_${card.uid}`;
+    activeKeys.add(key);
+    const def = SOUL_DEF_MAP[card.cardId];
+    let ent = cardMeshes.get(key);
+    if (!ent) ent = createCardEntity(key, def.image, SOUL_BACK_URL, `${def.rank}${SUIT_MAP[def.suit].sym}`, def.suit, SUIT_MAP[def.suit].color, 1.0);
+    const offset = i - (hCount - 1) / 2;
+    const spacing = Math.min(1.65, 7.6 / Math.max(1, hCount));
+    const x = offset * spacing;
+    const z = 4.55 + Math.abs(offset) * Math.abs(offset) * 0.10;
+    const y = 1.05 + i * 0.03;
+    ent.targetPos.set(x, y, z);
+    ent.targetRot.set(0.62, -offset * 0.06, -offset * 0.065);
+    ent.targetScale = 1.02;
+    ent.selected = false;
+    ent.glowMat.color.setHex(0x60a5fa);
+    ent.meta = { zone: 'hand', card, def };
+    updateCardTokens3D(ent, card.tokens);
+  });
+
+  // --- I. Player Bank (Near-Right 3-Slot Velvet Tray) ---
+  player.bank.forEach((card, i) => {
+    const key = `card_${card.uid}`;
+    activeKeys.add(key);
+    const def = SOUL_DEF_MAP[card.cardId];
+    let ent = cardMeshes.get(key);
+    if (!ent) ent = createCardEntity(key, def.image, SOUL_BACK_URL, `${def.rank}${SUIT_MAP[def.suit].sym}`, def.suit, '#22c55e', 0.82);
+    ent.targetPos.set(4.8 + i * 1.18, 0.25 + i * 0.03, 4.15);
+    ent.targetRot.set(0.24, -0.14, 0);
+    ent.targetScale = 0.82;
+    ent.selected = false;
+    ent.glowMat.color.setHex(0x22c55e);
+    ent.meta = { zone: 'bank', card, def };
+    updateCardTokens3D(ent, []);
+  });
+
+  // Remove cards that left the board (discarded/lost/defeated)
+  for (const [k, ent] of cardMeshes.entries()) {
+    if (!activeKeys.has(k)) {
+      scene.remove(ent.group);
+      cardMeshes.delete(k);
+    }
+  }
+
+  // Rebuild raycast list
+  interactables.length = 0;
+  for (const ent of cardMeshes.values()) interactables.push(ent.mesh);
+  for (const d of Object.values(deckMeshes)) interactables.push(d.mesh);
+}
+
+// ============================================================================
+// 6. ANIMATION LOOP, BALATRO HOVER TILT & 3D PROJECTED WORLD BADGES
+// ============================================================================
+const clock = new THREE.Clock();
+const tmpVec = new THREE.Vector3();
+
+function projectToScreen(vec3) {
+  tmpVec.copy(vec3).project(camera);
+  return {
+    x: (tmpVec.x * 0.5 + 0.5) * window.innerWidth,
+    y: (-tmpVec.y * 0.5 + 0.5) * window.innerHeight,
+    visible: tmpVec.z < 1,
+  };
+}
+
+function updateWorldBadges() {
+  const layer = document.getElementById('labels-layer');
+  if (!gameState || !gameState.gameStarted) { layer.innerHTML = ''; return; }
+  let html = '';
+
+  // Deck counts
+  const deckCounts = [
+    { id: 'soul', label: `Soul: ${gameState.soulDeck.length}`, color: 'text-sky-200 border-sky-400/40' },
+    { id: 'discard', label: `Discard: ${gameState.discardPile.length}`, color: 'text-emerald-200 border-emerald-400/40' },
+    { id: 'lost', label: `Lost: ${gameState.lostPile.length}`, color: 'text-rose-200 border-rose-400/40' },
+    { id: 'minion', label: `Minions: ${gameState.minionDeck.length}`, color: 'text-amber-200 border-amber-400/40' },
+  ];
+  for (const dc of deckCounts) {
+    const d = deckMeshes[dc.id];
+    if (!d) continue;
+    const p = projectToScreen(new THREE.Vector3(d.group.position.x, 0.9, d.group.position.z + 1.35));
+    if (p.visible) {
+      html += `<div class="world-badge px-2 py-0.5 rounded-full bg-black/80 border text-[10px] font-bold ${dc.color}" style="left:${p.x}px;top:${p.y}px">${dc.label}</div>`;
+    }
+  }
+
+  // Minion HP & Gate/Boss HP & River Effective Value badges
+  for (const ent of cardMeshes.values()) {
+    const m = ent.meta;
+    if (m.zone === 'minion') {
+      const remHp = Math.max(0, m.def.hp - m.enemy.damage);
+      const pct = Math.round((remHp / m.def.hp) * 100);
+      const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.55, ent.group.position.z + 1.48));
+      if (p.visible) {
+        const haunt = m.enemy.tokens.length ? `<span class="ml-1 text-purple-300">👻${m.enemy.tokens.length}</span>` : '';
+        html += `<div class="world-badge px-2 py-0.5 rounded-lg bg-black/85 border border-rose-500/50 text-[10px] font-bold text-white shadow" style="left:${p.x}px;top:${p.y}px">
+          <span class="text-rose-300">${m.def.name}</span> <span class="ml-1">${remHp}/${m.def.hp}♥</span>${haunt}
+          <div class="w-full h-1 bg-rose-950 rounded mt-0.5 overflow-hidden"><div class="h-full bg-rose-500" style="width:${pct}%"></div></div>
+        </div>`;
+      }
+    } else if (m.zone === 'gate') {
+      const g = m.gate, d = m.def;
+      const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.7, ent.group.position.z + 1.85));
+      if (p.visible) {
+        if (g.flippedToBoss) {
+          const remHp = Math.max(0, d.bossHp - g.damage);
+          const pct = Math.round((remHp / d.bossHp) * 100);
+          html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/90 border border-red-500/70 text-[10px] font-bold text-white shadow-lg" style="left:${p.x}px;top:${p.y}px">
+            <div class="text-red-300">BOSS · ${d.bossName.split(',')[0]}</div>
+            <div class="flex items-center justify-between gap-2 mt-0.5"><span>${remHp}/${d.bossHp} ♥</span><span class="text-amber-300">Req: ${d.minionReq}M</span></div>
+            <div class="w-full h-1.5 bg-red-950 rounded mt-0.5 overflow-hidden"><div class="h-full bg-red-500" style="width:${pct}%"></div></div>
+          </div>`;
+        } else {
+          html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/90 border border-amber-400/60 text-[10px] font-bold text-amber-100 shadow-lg max-w-[190px] whitespace-normal text-center" style="left:${p.x}px;top:${p.y}px">
+            <div class="text-amber-300">GATE LV.${d.level} · ${d.gateName}</div>
+            <div class="text-[9px] text-amber-100/80 font-normal mt-0.5">${d.unlockRequirement}</div>
+          </div>`;
+        }
+      }
+    } else if (m.zone === 'river' && (m.card.tokens.length > 0 || m.card.selected)) {
+      const effSuit = getEffectiveSuit(m.card);
+      const effVal = formatValueLabel(getEffectiveValue(m.card));
+      const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.55, ent.group.position.z - 1.35));
+      if (p.visible) {
+        const selTag = m.card.selected ? '<span class="text-amber-300 mr-1">★USED</span>' : '';
+        const modTag = m.card.tokens.length ? `<span style="color:${SUIT_MAP[effSuit].color}">${effVal}${SUIT_MAP[effSuit].sym}</span>` : '';
+        html += `<div class="world-badge px-2 py-0.5 rounded-full bg-black/85 border border-amber-400/60 text-[10px] font-bold" style="left:${p.x}px;top:${p.y}px">${selTag}${modTag}</div>`;
+      }
+    }
+  }
+  layer.innerHTML = html;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+  const t = clock.getElapsedTime();
+
+  // Camera smooth lerp + Balatro subtle parallax
+  const preset = CAM_PRESETS[cameraPreset];
+  const targetCamX = preset.pos.x + mouseNorm.x * 0.65 + camYawOffset * 5.0;
+  const targetCamY = preset.pos.y + camPitchOffset * 3.5;
+  const targetCamZ = preset.pos.z - mouseNorm.y * 0.35;
+  camera.position.x += (targetCamX - camera.position.x) * 0.08;
+  camera.position.y += (targetCamY - camera.position.y) * 0.08;
+  camera.position.z += (targetCamZ - camera.position.z) * 0.08;
+  camera.lookAt(preset.look);
+
+  // Raycast hover
+  if (gameState && gameState.gameStarted && !isDraggingTable) {
+    raycaster.setFromCamera(pointerNDC, camera);
+    const hits = raycaster.intersectObjects(interactables, false);
+    const hitObj = hits.length ? hits[0].object : null;
+    hoveredEntity = hitObj ? (hitObj.userData.entityKey ? cardMeshes.get(hitObj.userData.entityKey) : deckMeshes[hitObj.userData.deckId]) : null;
+    const cont = document.getElementById('canvas-container');
+    if (stampModeToken) {
+      cont.classList.add('stamp-mode'); cont.classList.remove('pointer');
+    } else {
+      cont.classList.remove('stamp-mode');
+      cont.classList.toggle('pointer', !!hoveredEntity);
+    }
+  } else {
+    hoveredEntity = null;
+  }
+
+  // Animate every 3D card smoothly (Balatro hover lift + spring lerp + idle float)
+  for (const ent of cardMeshes.values()) {
+    const isHov = hoveredEntity === ent;
+    const hoverLift = isHov ? (ent.meta.zone === 'hand' ? 0.85 : 0.42) : 0;
+    const hoverZ = isHov && ent.meta.zone === 'hand' ? -0.45 : 0;
+    const hoverScale = isHov ? ent.targetScale * (ent.meta.zone === 'hand' ? 1.18 : 1.07) : ent.targetScale;
+
+    let shakeX = 0;
+    if (ent.shake > 0.01) {
+      shakeX = Math.sin(t * 60) * ent.shake * 0.25;
+      ent.shake *= 0.86;
+    }
+
+    const floatY = ent.meta.zone === 'revealed' ? Math.sin(t * 2.8 + ent.targetPos.x) * 0.08 : 0;
+
+    ent.group.position.x += (ent.targetPos.x + shakeX - ent.group.position.x) * 0.16;
+    ent.group.position.y += (ent.targetPos.y + hoverLift + floatY - ent.group.position.y) * 0.16;
+    ent.group.position.z += (ent.targetPos.z + hoverZ - ent.group.position.z) * 0.16;
+
+    const tiltX = isHov ? (ent.meta.zone === 'hand' ? 0.78 : ent.targetRot.x + 0.12) : ent.targetRot.x;
+    const tiltY = isHov ? ent.targetRot.y + mouseNorm.x * 0.16 : ent.targetRot.y;
+    const tiltZ = isHov && ent.meta.zone === 'hand' ? 0 : ent.targetRot.z;
+
+    ent.group.rotation.x += (tiltX - ent.group.rotation.x) * 0.16;
+    ent.group.rotation.y += (tiltY - ent.group.rotation.y) * 0.16;
+    ent.group.rotation.z += (tiltZ - ent.group.rotation.z) * 0.14;
+
+    const s = ent.group.scale.x + (hoverScale - ent.group.scale.x) * 0.18;
+    ent.group.scale.setScalar(s);
+
+    // Glow aura intensity
+    const targetGlow = ent.selected ? 0.52 + Math.sin(t * 4) * 0.12 : (isHov ? 0.38 : 0);
+    ent.glowMat.opacity += (targetGlow - ent.glowMat.opacity) * 0.2;
+  }
+
+  // Ambient embers drift
+  if (ambientEmbers) {
+    const pos = ambientEmbers.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let y = pos.getY(i) + dt * 0.35;
+      let x = pos.getX(i) + Math.sin(t + i) * dt * 0.15;
+      if (y > 7.0) { y = 0.3; x = (Math.random() - 0.5) * 22; }
+      pos.setXY(i, x, y);
+    }
+    pos.needsUpdate = true;
+  }
+
+  // Burst particles update
+  for (let i = burstParticles.length - 1; i >= 0; i--) {
+    const b = burstParticles[i];
+    b.life -= dt * 1.9;
+    if (b.life <= 0) {
+      scene.remove(b.pts); b.pts.geometry.dispose(); b.pts.material.dispose();
+      burstParticles.splice(i, 1);
+      continue;
+    }
+    const pos = b.pts.geometry.attributes.position;
+    for (let j = 0; j < b.vels.length; j++) {
+      b.vels[j].y -= dt * 0.18;
+      pos.setXYZ(j, pos.getX(j) + b.vels[j].x, pos.getY(j) + b.vels[j].y, pos.getZ(j) + b.vels[j].z);
+    }
+    pos.needsUpdate = true;
+    b.pts.material.opacity = b.life;
+  }
+
+  renderer.render(scene, camera);
+  updateWorldBadges();
+}
+
+// ============================================================================
+// 7. CANVAS POINTER INTERACTION (Click, Right-Click Inspect, Drag Orbit)
+// ============================================================================
+function bindCanvasEvents(container) {
+  container.addEventListener('pointermove', (e) => {
+    pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    mouseNorm.x = pointerNDC.x;
+    mouseNorm.y = pointerNDC.y;
+
+    if (isDraggingTable) {
+      const dx = e.clientX - dragStart.x;
+      const dy = e.clientY - dragStart.y;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMoved = true;
+      camYawOffset = Math.max(-0.9, Math.min(0.9, camYawOffset - dx * 0.0025));
+      camPitchOffset = Math.max(-0.6, Math.min(0.9, camPitchOffset + dy * 0.0025));
+      dragStart = { x: e.clientX, y: e.clientY };
+    }
+  });
+
+  container.addEventListener('pointerdown', (e) => {
+    if (e.button === 0) {
+      isDraggingTable = true; dragMoved = false;
+      dragStart = { x: e.clientX, y: e.clientY };
+      container.classList.add('dragging');
+    }
+  });
+
+  window.addEventListener('pointerup', (e) => {
+    if (isDraggingTable) {
+      isDraggingTable = false;
+      container.classList.remove('dragging');
+      if (!dragMoved && e.target === renderer.domElement) {
+        handle3DClick(e.clientX, e.clientY, false);
+      }
+    }
+  });
+
+  container.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    handle3DClick(e.clientX, e.clientY, true);
+  });
+}
+
+function handle3DClick(clientX, clientY, isRightClick) {
+  if (!gameState || !gameState.gameStarted) return;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(interactables, false);
+  if (!hits.length) { closeContextMenu(); return; }
+
+  const hit = hits[0].object;
+  if (hit.userData.deckId) {
+    closeContextMenu();
+    const id = hit.userData.deckId;
+    if (id === 'soul') handleDealToRiver(1);
+    else if (id === 'minion') handleRevealMinion();
+    else if (id === 'discard') openPileModal('discard');
+    else if (id === 'lost') openPileModal('lost');
+    return;
+  }
+
+  const ent = cardMeshes.get(hit.userData.entityKey);
+  if (!ent) return;
+  const m = ent.meta;
+
+  // Token Stamp Mode!
+  if (stampModeToken && !isRightClick) {
+    if (m.zone === 'river') {
+      handleApplyTokenToRiver(m.card.uid, stampModeToken, true);
+      spawnBurst(ent.group.position, 0xf6c453, 18);
+      setStampMode(null);
+      return;
+    }
+    if (m.zone === 'minion') {
+      handleAddMinionToken(m.enemy.uid, stampModeToken);
+      spawnBurst(ent.group.position, 0xa855f7, 18);
+      setStampMode(null);
+      return;
+    }
+    if (m.zone === 'gate') {
+      handleAddBossToken(m.gate.uid, stampModeToken);
+      spawnBurst(ent.group.position, 0xa855f7, 18);
+      setStampMode(null);
+      return;
+    }
+    showToast('Click a River card, Minion, or Boss to stamp!', 'crimson');
+    return;
+  }
+
+  // Right-click = Full Card Inspector
+  if (isRightClick) {
+    closeContextMenu();
+    openInspectModal(ent);
+    return;
+  }
+
+  // Left-click behavior by zone
+  if (m.zone === 'river') {
+    // Clicking River card toggles Used selection immediately (Balatro feel!) + opens compact popover
+    handleToggleRiverSelect(m.card.uid);
+    openCardContextMenu(ent, clientX, clientY);
+  } else {
+    openCardContextMenu(ent, clientX, clientY);
+  }
+}
+
+// ============================================================================
+// 8. GAME ACTIONS (Full Parity with Original Drawing Dead App)
+// ============================================================================
+function handleDealToRiver(n) {
+  if (!gameState.soulDeck.length) { showToast('Soul Deck is empty! Reshuffle Discard.', 'crimson'); return; }
+  mutateState(`Dealt ${Math.min(n, gameState.soulDeck.length)} card(s) to River`, (s) => {
+    const drawn = s.soulDeck.slice(0, n);
+    s.soulDeck = s.soulDeck.slice(n);
+    s.river.push(...drawn);
+    return s;
+  }, 'deal');
+}
+
+function handleDrawToHand(n) {
+  if (!gameState.soulDeck.length) { showToast('Soul Deck is empty!', 'crimson'); return; }
+  mutateState(`P${viewedPlayerIndex + 1} drew ${Math.min(n, gameState.soulDeck.length)} card(s)`, (s) => {
+    const drawn = s.soulDeck.slice(0, n);
+    s.soulDeck = s.soulDeck.slice(n);
+    s.players[viewedPlayerIndex].hand.push(...drawn);
+    return s;
+  }, 'deal');
+}
+
+function handleRevealSoulCards(n) {
+  if (!gameState.soulDeck.length) { showToast('Soul Deck is empty!', 'crimson'); return; }
+  mutateState(`Revealed top ${Math.min(n, gameState.soulDeck.length)} Soul Card(s)`, (s) => {
+    const drawn = s.soulDeck.slice(0, n);
+    s.soulDeck = s.soulDeck.slice(n);
+    s.revealedTray.push(...drawn);
+    return s;
+  }, 'deal');
+}
+
+function handleShredSoulCards(n = 1) {
+  if (!gameState.soulDeck.length) { showToast('Soul Deck is empty!', 'crimson'); return; }
+  mutateState(`Shredded ${n} card(s) to Lost Pile`, (s) => {
+    const shredded = s.soulDeck.slice(0, n).map(c => ({ ...c, tokens: [], selected: false }));
+    s.soulDeck = s.soulDeck.slice(n);
+    s.lostPile = [...shredded, ...s.lostPile];
+    return s;
+  }, 'shred');
+  spawnBurst(deckMeshes.lost.group.position, 0xf43f5e, 26);
+}
+
+function handleRecycleLost(n = 1) {
+  if (!gameState.lostPile.length) { showToast('Lost Pile is empty', 'crimson'); return; }
+  mutateState(`Recycled ${Math.min(n, gameState.lostPile.length)} card(s) from Lost → Discard`, (s) => {
+    const shuf = shuffle(s.lostPile);
+    const rec = shuf.slice(0, n);
+    s.lostPile = shuf.slice(n);
+    s.discardPile = [...rec, ...s.discardPile];
+    return s;
+  }, 'heal');
+  spawnBurst(deckMeshes.discard.group.position, 0x22c55e, 20);
+}
+
+function handleShuffleSoulDeck() {
+  mutateState('Shuffled Soul Deck', (s) => { s.soulDeck = shuffle(s.soulDeck); return s; }, 'deal');
+  showToast('Soul Deck shuffled');
+}
+
+function handleReshuffleDiscard() {
+  if (!gameState.discardPile.length) { showToast('Discard Pile is empty', 'crimson'); return; }
+  mutateState('Reshuffled Discard Pile into Soul Deck', (s) => {
+    const clean = s.discardPile.map(c => ({ ...c, tokens: [], selected: false }));
+    s.soulDeck = shuffle([...s.soulDeck, ...clean]);
+    s.discardPile = [];
+    return s;
+  }, 'deal');
+  showToast('Discard reshuffled into Soul Deck');
+}
+
+function handleToggleRiverSelect(cardUid) {
+  const card = gameState.river.find(c => c.uid === cardUid);
+  const willSelect = card ? !card.selected : true;
+  mutateState(null, (s) => {
+    const c = s.river.find(x => x.uid === cardUid);
+    if (c) c.selected = !c.selected;
+    return s;
+  }, willSelect ? 'select' : 'deselect');
+}
+
+function handleResolveRiver() {
+  if (!gameState.river.length) return;
+  const usedCount = gameState.river.filter(c => c.selected).length;
+  const unusedCount = gameState.river.length - usedCount;
+  mutateState(`Resolved River: ${usedCount} → Discard, ${unusedCount} → Lost`, (s) => {
+    const used = s.river.filter(c => c.selected).map(c => ({ ...c, tokens: [], selected: false }));
+    const unused = s.river.filter(c => !c.selected).map(c => ({ ...c, tokens: [], selected: false }));
+    s.river = [];
+    s.discardPile = [...used, ...s.discardPile];
+    s.lostPile = [...unused, ...s.lostPile];
+    return s;
+  }, unusedCount > 0 ? 'shred' : 'slam');
+  if (usedCount) spawnBurst(deckMeshes.discard.group.position, 0x22c55e, 20);
+  if (unusedCount) spawnBurst(deckMeshes.lost.group.position, 0xf43f5e, 24);
+  closeContextMenu();
+}
+
+function handleMoveCard(fromZone, cardUid, toZone, extra = {}) {
+  mutateState(`Moved card (${fromZone} → ${toZone})`, (s) => {
+    let card = null;
+    const p = s.players[viewedPlayerIndex];
+    if (fromZone === 'hand') {
+      const i = p.hand.findIndex(c => c.uid === cardUid);
+      if (i > -1) [card] = p.hand.splice(i, 1);
+    } else if (fromZone === 'bank') {
+      const i = p.bank.findIndex(c => c.uid === cardUid);
+      if (i > -1) [card] = p.bank.splice(i, 1);
+    } else if (fromZone === 'river') {
+      const i = s.river.findIndex(c => c.uid === cardUid);
+      if (i > -1) [card] = s.river.splice(i, 1);
+    } else if (fromZone === 'revealed') {
+      const i = s.revealedTray.findIndex(c => c.uid === cardUid);
+      if (i > -1) [card] = s.revealedTray.splice(i, 1);
+    } else if (fromZone === 'gateCard') {
+      const g = s.gateStack.find(x => x.uid === extra.gateUid);
+      const i = g ? g.cardsOnGate.findIndex(c => c.uid === cardUid) : -1;
+      if (i > -1) [card] = g.cardsOnGate.splice(i, 1);
+    } else if (fromZone === 'discard' || fromZone === 'lost' || fromZone === 'deck') {
+      const arr = fromZone === 'discard' ? s.discardPile : fromZone === 'lost' ? s.lostPile : s.soulDeck;
+      const i = arr.findIndex(c => c.uid === cardUid);
+      if (i > -1) [card] = arr.splice(i, 1);
+    }
+    if (!card) return s;
+    const clean = { ...card, tokens: toZone === 'river' ? card.tokens : [], selected: false };
+    if (toZone === 'river') s.river.push(clean);
+    else if (toZone === 'hand') p.hand.push(clean);
+    else if (toZone === 'bank') {
+      if (p.bank.length >= 3) { showToast('Bank full (max 3 cards)!', 'crimson'); p.hand.push(clean); }
+      else p.bank.push(clean);
+    }
+    else if (toZone === 'gate') {
+      const g = s.gateStack[getActiveGateIndex(s.gateStack)];
+      g.cardsOnGate.push(clean);
+    }
+    else if (toZone === 'discard') s.discardPile.unshift(clean);
+    else if (toZone === 'lost') s.lostPile.unshift(clean);
+    else if (toZone === 'deckTop') s.soulDeck.unshift(clean);
+    return s;
+  }, toZone === 'lost' ? 'shred' : 'slam');
+  closeContextMenu();
+}
+
+function handleSwapRiverWithDeckTop(cardUid) {
+  if (!gameState.soulDeck.length) { showToast('Soul Deck is empty!', 'crimson'); return; }
+  mutateState('Swapped River card with Soul Deck top', (s) => {
+    const idx = s.river.findIndex(c => c.uid === cardUid);
+    if (idx === -1 || !s.soulDeck.length) return s;
+    const top = s.soulDeck.shift();
+    const old = { ...s.river[idx], tokens: [], selected: false };
+    s.river[idx] = top;
+    s.discardPile.unshift(old);
+    return s;
+  }, 'deal');
+  closeContextMenu();
+}
+
+function handleApplyTokenToRiver(cardUid, token, fromStash = true) {
+  mutateState(`Stamped ${TOKEN_META[token].label} onto River card`, (s) => {
+    const p = s.players[viewedPlayerIndex];
+    if (fromStash && p.tokens[token] > 0) p.tokens[token]--;
+    const c = s.river.find(x => x.uid === cardUid);
+    if (c) c.tokens.push(token);
+    return s;
+  }, 'token');
+}
+
+function handleClearRiverCardTokens(cardUid) {
+  mutateState('Removed tokens from River card', (s) => {
+    const c = s.river.find(x => x.uid === cardUid);
+    if (c) c.tokens = [];
+    return s;
+  }, 'deselect');
+  closeContextMenu();
+}
+
+function handleRevealMinion() {
+  if (!gameState.minionDeck.length) { showToast('Minion Deck is empty!', 'crimson'); return; }
+  mutateState('Revealed a new Minion', (s) => {
+    const mId = s.minionDeck.shift();
+    if (mId) s.activeMinions.push({ uid: uid('en'), minionId: mId, damage: 0, tokens: [] });
+    return s;
+  }, 'slam');
+}
+
+function handleAdjustMinionDamage(enemyUid, delta) {
+  const ent = cardMeshes.get(`minion_${enemyUid}`);
+  if (ent && delta > 0) { ent.shake = 1.0; spawnBurst(ent.group.position, 0xef4444, 22); }
+  mutateState(delta > 0 ? `Dealt ${delta} dmg to Minion` : `Healed Minion ${-delta}`, (s) => {
+    const en = s.activeMinions.find(x => x.uid === enemyUid);
+    if (en) en.damage = Math.max(0, en.damage + delta);
+    return s;
+  }, delta > 0 ? 'damage' : 'heal');
+}
+
+function handleDefeatMinion(enemyUid) {
+  const ent = cardMeshes.get(`minion_${enemyUid}`);
+  if (ent) spawnBurst(ent.group.position, 0xf59e0b, 32, 0.13);
+  mutateState('Defeated Minion → Minion Discard', (s) => {
+    const idx = s.activeMinions.findIndex(x => x.uid === enemyUid);
+    if (idx > -1) {
+      const [en] = s.activeMinions.splice(idx, 1);
+      s.minionDiscard.unshift(en.minionId);
+    }
+    return s;
+  }, 'shred');
+  closeContextMenu();
+}
+
+function handleReturnMinionToDeck(enemyUid) {
+  mutateState('Returned Minion to Minion Deck', (s) => {
+    const idx = s.activeMinions.findIndex(x => x.uid === enemyUid);
+    if (idx > -1) {
+      const [en] = s.activeMinions.splice(idx, 1);
+      s.minionDeck = shuffle([...s.minionDeck, en.minionId]);
+    }
+    return s;
+  }, 'deal');
+  closeContextMenu();
+}
+
+function handleAddMinionToken(enemyUid, token) {
+  mutateState(`Haunted Minion with ${TOKEN_META[token].label}`, (s) => {
+    const p = s.players[viewedPlayerIndex];
+    if (p.tokens[token] > 0) p.tokens[token]--;
+    const en = s.activeMinions.find(x => x.uid === enemyUid);
+    if (en) en.tokens.push(token);
+    return s;
+  }, 'token');
+}
+
+function handleFlipActiveGate() {
+  const g = gameState.gateStack[getActiveGateIndex(gameState.gateStack)];
+  const ent = cardMeshes.get(`gate_${g.uid}`);
+  if (ent) spawnBurst(ent.group.position, g.flippedToBoss ? 0xf5b94e : 0xef4444, 38, 0.14);
+  mutateState(g.flippedToBoss ? 'Flipped Boss back to Gate' : 'Gate Unlocked! Flipped to BOSS!', (s) => {
+    const gate = s.gateStack.find(x => x.uid === g.uid);
+    if (gate) {
+      if (!gate.flippedToBoss && gate.cardsOnGate.length) {
+        s.discardPile = [...gate.cardsOnGate.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
+        gate.cardsOnGate = [];
+      }
+      gate.flippedToBoss = !gate.flippedToBoss;
+    }
+    return s;
+  }, 'bossFlip');
+  closeContextMenu();
+}
+
+function handleAdjustBossDamage(gateUid, delta) {
+  const ent = cardMeshes.get(`gate_${gateUid}`);
+  if (ent && delta > 0) { ent.shake = 1.0; spawnBurst(ent.group.position, 0xef4444, 24); }
+  mutateState(delta > 0 ? `Dealt ${delta} dmg to Boss` : `Healed Boss ${-delta}`, (s) => {
+    const g = s.gateStack.find(x => x.uid === gateUid);
+    if (g) g.damage = Math.max(0, g.damage + delta);
+    return s;
+  }, delta > 0 ? 'damage' : 'heal');
+}
+
+function handleAddBossToken(gateUid, token) {
+  mutateState(`Placed ${TOKEN_META[token].label} on Boss`, (s) => {
+    const p = s.players[viewedPlayerIndex];
+    if (p.tokens[token] > 0) p.tokens[token]--;
+    const g = s.gateStack.find(x => x.uid === gateUid);
+    if (g) g.tokens.push(token);
+    return s;
+  }, 'token');
+}
+
+function handleAdvanceGate(gateUid) {
+  const ent = cardMeshes.get(`gate_${gateUid}`);
+  if (ent) spawnBurst(ent.group.position, 0xf6c453, 45, 0.16);
+  mutateState('Boss Defeated! Advanced to next Gate!', (s) => {
+    const g = s.gateStack.find(x => x.uid === gateUid);
+    if (g) g.defeated = true;
+    return s;
+  }, 'bossFlip');
+  closeContextMenu();
+  const allDone = gameState.gateStack.every(g => g.defeated);
+  if (allDone) showToast('🏆 ALL 3 BOSSES DEFEATED — VICTORY!', 'gold');
+}
+
+// ============================================================================
+// 9. HUD, CONTEXT MENU, ABILITIES DRAWER & MODALS RENDERING
+// ============================================================================
+function setStampMode(token) {
+  stampModeToken = token;
+  const banner = document.getElementById('stamp-banner');
+  if (token) {
+    document.getElementById('stamp-banner-text').textContent = `Stamp Mode: Click any 3D River card or Enemy to place [${TOKEN_META[token].sym} ${TOKEN_META[token].label}]`;
+    banner.classList.remove('hidden');
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+
+function closeContextMenu() {
+  document.getElementById('context-menu').classList.add('hidden');
+}
+
+function openCardContextMenu(ent, x, y) {
+  const menu = document.getElementById('context-menu');
+  const titleEl = document.getElementById('ctx-title');
+  const subEl = document.getElementById('ctx-sub');
+  const actEl = document.getElementById('ctx-actions');
+  const m = ent.meta;
+  actEl.innerHTML = '';
+
+  const addBtn = (label, cls, onClick) => {
+    const b = document.createElement('button');
+    b.className = `${cls} text-[11px] px-2.5 py-1.5 rounded-lg text-left font-medium w-full flex items-center justify-between`;
+    b.innerHTML = label;
+    b.addEventListener('click', onClick);
+    actEl.appendChild(b);
+  };
+
+  if (m.zone === 'hand') {
+    titleEl.textContent = `${m.def.rank}${SUIT_MAP[m.def.suit].sym} · Hand`;
+    subEl.textContent = m.def.actionText;
+    addBtn('<span>Play to River</span><span class="text-amber-300">→</span>', 'btn-gold', () => handleMoveCard('hand', m.card.uid, 'river'));
+    addBtn('<span>Use Action (→ Discard)</span><span class="text-emerald-300">⚡</span>', 'btn-dark', () => { handleMoveCard('hand', m.card.uid, 'discard'); showToast(`Action: ${m.def.actionText}`, 'sky'); });
+    addBtn('<span>Place on Gate</span><span class="text-amber-300">⛩</span>', 'btn-dark', () => handleMoveCard('hand', m.card.uid, 'gate'));
+    addBtn('<span>Move to Bank</span><span class="text-emerald-300">🏦</span>', 'btn-dark', () => handleMoveCard('hand', m.card.uid, 'bank'));
+    addBtn('<span>Send to Lost / Deck Top</span>', 'btn-dark text-rose-300', () => handleMoveCard('hand', m.card.uid, 'lost'));
+    addBtn('<span>Inspect Full Card</span><span>🔍</span>', 'btn-dark', () => { closeContextMenu(); openInspectModal(ent); });
+  } else if (m.zone === 'river') {
+    const effS = getEffectiveSuit(m.card), effV = formatValueLabel(getEffectiveValue(m.card));
+    titleEl.textContent = `${effV}${SUIT_MAP[effS].sym} · River ${m.card.selected ? '(USED)' : ''}`;
+    subEl.textContent = m.def.actionText;
+    addBtn('<span>Swap w/ Deck Top (Tamper)</span><span>⇄</span>', 'btn-gold', () => handleSwapRiverWithDeckTop(m.card.uid));
+    addBtn('<span>Return to Hand</span>', 'btn-dark', () => handleMoveCard('river', m.card.uid, 'hand'));
+    addBtn('<span>Move to Gate</span>', 'btn-dark', () => handleMoveCard('river', m.card.uid, 'gate'));
+    addBtn('<span>Move to Bank</span>', 'btn-dark', () => handleMoveCard('river', m.card.uid, 'bank'));
+    addBtn('<span>Discard</span>', 'btn-dark text-emerald-300', () => handleMoveCard('river', m.card.uid, 'discard'));
+    addBtn('<span>Send to Lost</span>', 'btn-dark text-rose-300', () => handleMoveCard('river', m.card.uid, 'lost'));
+    if (m.card.tokens.length) addBtn('<span>Clear Card Tokens</span>', 'btn-dark text-amber-300', () => handleClearRiverCardTokens(m.card.uid));
+    addBtn('<span>Inspect Full Card</span><span>🔍</span>', 'btn-dark', () => { closeContextMenu(); openInspectModal(ent); });
+  } else if (m.zone === 'revealed') {
+    titleEl.textContent = `${m.def.rank}${SUIT_MAP[m.def.suit].sym} · Revealed`;
+    subEl.textContent = m.def.actionText;
+    addBtn('<span>Place in River</span>', 'btn-gold', () => handleMoveCard('revealed', m.card.uid, 'river'));
+    addBtn('<span>Place on Gate</span>', 'btn-dark text-amber-200', () => handleMoveCard('revealed', m.card.uid, 'gate'));
+    addBtn('<span>Place in Bank</span>', 'btn-dark text-emerald-200', () => handleMoveCard('revealed', m.card.uid, 'bank'));
+    addBtn('<span>Take to Hand</span>', 'btn-dark text-sky-200', () => handleMoveCard('revealed', m.card.uid, 'hand'));
+    addBtn('<span>Discard</span>', 'btn-dark text-rose-300', () => handleMoveCard('revealed', m.card.uid, 'discard'));
+  } else if (m.zone === 'bank') {
+    titleEl.textContent = `${m.def.rank}${SUIT_MAP[m.def.suit].sym} · Banked`;
+    subEl.textContent = m.def.actionText;
+    addBtn('<span>Take to Hand</span>', 'btn-gold', () => handleMoveCard('bank', m.card.uid, 'hand'));
+    addBtn('<span>Play to River</span>', 'btn-dark', () => handleMoveCard('bank', m.card.uid, 'river'));
+    addBtn('<span>Place on Gate</span>', 'btn-dark', () => handleMoveCard('bank', m.card.uid, 'gate'));
+    addBtn('<span>Discard</span>', 'btn-dark text-rose-300', () => handleMoveCard('bank', m.card.uid, 'discard'));
+  } else if (m.zone === 'gateCard') {
+    titleEl.textContent = `${m.def.rank}${SUIT_MAP[m.def.suit].sym} · On Gate`;
+    subEl.textContent = 'Placed toward Gate Unlock';
+    addBtn('<span>Discard</span>', 'btn-dark', () => handleMoveCard('gateCard', m.card.uid, 'discard', { gateUid: m.gateUid }));
+    addBtn('<span>Return to Hand</span>', 'btn-dark', () => handleMoveCard('gateCard', m.card.uid, 'hand', { gateUid: m.gateUid }));
+    addBtn('<span>Move to River</span>', 'btn-dark', () => handleMoveCard('gateCard', m.card.uid, 'river', { gateUid: m.gateUid }));
+  } else if (m.zone === 'minion') {
+    const remHp = Math.max(0, m.def.hp - m.enemy.damage);
+    titleEl.textContent = `${m.def.name} (${remHp}/${m.def.hp} ♥)`;
+    subEl.textContent = `${m.def.type} Minion · ${m.enemy.tokens.length} Haunt token(s)`;
+    const row = document.createElement('div');
+    row.className = 'grid grid-cols-3 gap-1';
+    row.innerHTML = `<button class="btn-crimson text-[11px] py-1.5 rounded-lg font-bold">+1 💥</button>
+      <button class="btn-crimson text-[11px] py-1.5 rounded-lg font-bold">+3 💥</button>
+      <button class="btn-dark text-[11px] py-1.5 rounded-lg text-emerald-300">-1 ♥</button>`;
+    row.children[0].onclick = () => { handleAdjustMinionDamage(m.enemy.uid, 1); openCardContextMenu(ent, x, y); };
+    row.children[1].onclick = () => { handleAdjustMinionDamage(m.enemy.uid, 3); openCardContextMenu(ent, x, y); };
+    row.children[2].onclick = () => { handleAdjustMinionDamage(m.enemy.uid, -1); openCardContextMenu(ent, x, y); };
+    actEl.appendChild(row);
+    addBtn('<span>Defeat Minion (→ Discard)</span><span>☠</span>', 'btn-gold', () => handleDefeatMinion(m.enemy.uid));
+    addBtn('<span>Return to Minion Deck</span>', 'btn-dark', () => handleReturnMinionToDeck(m.enemy.uid));
+    addBtn('<span>Inspect Full Card</span><span>🔍</span>', 'btn-dark', () => { closeContextMenu(); openInspectModal(ent); });
+  } else if (m.zone === 'gate') {
+    const g = m.gate, d = m.def;
+    titleEl.textContent = g.flippedToBoss ? d.bossName : `Gate Lv.${d.level}: ${d.gateName}`;
+    subEl.textContent = g.flippedToBoss ? `HP: ${Math.max(0, d.bossHp - g.damage)}/${d.bossHp} · Minion Req: ${d.minionReq}` : `Unlock: ${d.unlockRequirement}`;
+    if (g.flippedToBoss) {
+      const row = document.createElement('div');
+      row.className = 'grid grid-cols-3 gap-1';
+      row.innerHTML = `<button class="btn-crimson text-[11px] py-1.5 rounded-lg font-bold">+1 💥</button>
+        <button class="btn-crimson text-[11px] py-1.5 rounded-lg font-bold">+3 💥</button>
+        <button class="btn-dark text-[11px] py-1.5 rounded-lg text-emerald-300">-1 ♥</button>`;
+      row.children[0].onclick = () => { handleAdjustBossDamage(g.uid, 1); openCardContextMenu(ent, x, y); };
+      row.children[1].onclick = () => { handleAdjustBossDamage(g.uid, 3); openCardContextMenu(ent, x, y); };
+      row.children[2].onclick = () => { handleAdjustBossDamage(g.uid, -1); openCardContextMenu(ent, x, y); };
+      actEl.appendChild(row);
+      addBtn('<span>Defeat Boss → Next Gate</span><span>🏆</span>', 'btn-gold', () => handleAdvanceGate(g.uid));
+    }
+    addBtn(`<span>${g.flippedToBoss ? 'Flip Back to Gate' : 'Unlock & Flip to BOSS'}</span><span>↻</span>`, 'btn-dark text-amber-200', () => handleFlipActiveGate());
+    addBtn('<span>Inspect Full Card</span><span>🔍</span>', 'btn-dark', () => { closeContextMenu(); openInspectModal(ent); });
+  } else if (m.zone === 'character') {
+    titleEl.textContent = `${m.def.name} (${m.player.side.toUpperCase()})`;
+    subEl.textContent = m.player.side === 'radiant' ? `${m.def.radiantSpecialName}: ${m.def.radiantSpecialText}` : `${m.def.infernalSpecialName}: ${m.def.infernalSpecialText}`;
+    addBtn('<span>Flip Radiant ↔ Infernal</span><span>↻</span>', 'btn-gold', () => {
+      mutateState(`Flipped ${m.def.name} side`, (s) => {
+        const p = s.players[viewedPlayerIndex];
+        p.side = p.side === 'radiant' ? 'infernal' : 'radiant';
+        return s;
+      }, 'bossFlip');
+      closeContextMenu();
+    });
+    addBtn('<span>Open Abilities & Upgrades</span><span>✨</span>', 'btn-dark', () => { closeContextMenu(); toggleAbilitiesDrawer(true); });
+    addBtn('<span>Inspect Character Card</span><span>🔍</span>', 'btn-dark', () => { closeContextMenu(); openInspectModal(ent); });
+  }
+
+  menu.classList.remove('hidden');
+  const rect = menu.getBoundingClientRect();
+  const px = Math.min(window.innerWidth - rect.width - 12, Math.max(12, x + 12));
+  const py = Math.min(window.innerHeight - rect.height - 12, Math.max(60, y - 20));
+  menu.style.left = `${px}px`;
+  menu.style.top = `${py}px`;
+}
+
+function syncHUD() {
+  if (!gameState) return;
+  const activeGateIdx = getActiveGateIndex(gameState.gateStack);
+  const player = getActivePlayer();
+  const charDef = CHAR_DEF_MAP[player.characterId];
+  const remHp = Math.max(0, charDef.maxHp - player.damage);
+
+  document.getElementById('hud-turn-badge').textContent = `Turn ${gameState.turnNumber} · Gate ${activeGateIdx + 1}/3`;
+  document.querySelectorAll('.phase-pill').forEach(b => b.classList.toggle('active', b.dataset.phase === gameState.phase));
+
+  // 2P switcher
+  const pWrap = document.getElementById('player-switch-wrap');
+  const giveBtn = document.getElementById('btn-give-token');
+  if (gameState.playerCount === 2) {
+    pWrap.classList.remove('hidden'); pWrap.classList.add('flex');
+    giveBtn.classList.remove('hidden');
+    document.getElementById('btn-p1').className = `${viewedPlayerIndex === 0 ? 'btn-gold' : 'btn-dark'} text-[11px] px-2 py-1 rounded-md font-semibold`;
+    document.getElementById('btn-p2').className = `${viewedPlayerIndex === 1 ? 'btn-gold' : 'btn-dark'} text-[11px] px-2 py-1 rounded-md font-semibold`;
+  } else {
+    pWrap.classList.add('hidden'); giveBtn.classList.add('hidden');
+  }
+
+  document.getElementById('hud-deck-count').textContent = gameState.soulDeck.length;
+  document.getElementById('hud-minion-count').textContent = gameState.minionDeck.length;
+  document.getElementById('hud-bank-count').textContent = player.bank.length;
+
+  // River resolve box
+  const rBox = document.getElementById('river-resolve-box');
+  if (gameState.river.length > 0) {
+    rBox.classList.remove('hidden');
+    const sel = gameState.river.filter(c => c.selected).length;
+    document.getElementById('hud-river-sel').textContent = `${sel}/${gameState.river.length} Used`;
+  } else {
+    rBox.classList.add('hidden');
+  }
+
+  // Revealed bar
+  const revBar = document.getElementById('revealed-bar');
+  if (gameState.revealedTray.length > 0) {
+    revBar.classList.remove('hidden');
+    document.getElementById('revealed-count').textContent = gameState.revealedTray.length;
+  } else {
+    revBar.classList.add('hidden');
+  }
+
+  // Character HUD
+  document.getElementById('hud-char-name').textContent = charDef.name;
+  const sideEl = document.getElementById('hud-char-side');
+  sideEl.textContent = player.side === 'radiant' ? 'Radiant' : 'Infernal';
+  sideEl.className = player.side === 'radiant'
+    ? 'text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/30'
+    : 'text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-rose-500/25 text-rose-200 border border-rose-400/40';
+  document.getElementById('hud-char-title').textContent = player.side === 'radiant' ? charDef.radiantTitle : charDef.infernalTitle;
+  document.getElementById('hud-hp-fill').style.width = `${Math.round((remHp / charDef.maxHp) * 100)}%`;
+  document.getElementById('hud-hp-text').textContent = `${remHp} / ${charDef.maxHp} ♥`;
+
+  // Token Stash Grid
+  const tGrid = document.getElementById('hud-token-grid');
+  tGrid.innerHTML = '';
+  TOKEN_TYPES.forEach(tok => {
+    const meta = TOKEN_META[tok];
+    const cnt = player.tokens[tok] || 0;
+    const cell = document.createElement('div');
+    cell.className = 'flex flex-col items-center bg-black/45 rounded-lg p-1 border border-amber-500/20';
+    cell.innerHTML = `
+      <button class="tok-stamp w-full text-xs font-bold leading-none py-0.5 rounded hover:bg-white/10" style="color:${meta.color}" title="Click to stamp ${meta.label}">${meta.sym}</button>
+      <div class="text-[10px] font-mono font-bold text-amber-100 my-0.5">${cnt}</div>
+      <div class="flex gap-0.5 w-full">
+        <button class="tok-minus flex-1 bg-white/5 hover:bg-white/15 rounded text-[9px] text-rose-300">-</button>
+        <button class="tok-plus flex-1 bg-white/5 hover:bg-white/15 rounded text-[9px] text-emerald-300">+</button>
+      </div>`;
+    cell.querySelector('.tok-stamp').onclick = () => setStampMode(stampModeToken === tok ? null : tok);
+    cell.querySelector('.tok-plus').onclick = () => mutateState(null, s => { s.players[viewedPlayerIndex].tokens[tok]++; return s; }, 'token');
+    cell.querySelector('.tok-minus').onclick = () => mutateState(null, s => { s.players[viewedPlayerIndex].tokens[tok] = Math.max(0, s.players[viewedPlayerIndex].tokens[tok] - 1); return s; }, 'deselect');
+    tGrid.appendChild(cell);
+  });
+
+  renderAbilitiesDrawer();
+}
+
+function renderAbilitiesDrawer() {
+  const container = document.getElementById('abilities-content');
+  if (!gameState || !container) return;
+  const player = getActivePlayer();
+  const charDef = CHAR_DEF_MAP[player.characterId];
+  const isInf = player.side === 'infernal';
+
+  let html = `
+    <div class="bg-black/45 rounded-xl p-2.5 border ${isInf ? 'border-rose-500/35' : 'border-amber-400/35'}">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[11px] font-bold ${isInf ? 'text-rose-300' : 'text-amber-300'}">${isInf ? charDef.infernalSpecialName : charDef.radiantSpecialName}</span>
+        <span class="text-[10px] uppercase opacity-70">${player.side} Special</span>
+      </div>
+      <p class="text-[11px] text-amber-100/85 leading-relaxed">${isInf ? charDef.infernalSpecialText : charDef.radiantSpecialText}</p>
+    </div>`;
+
+  // 4 Abilities
+  charDef.abilities.forEach(ab => {
+    const hasPen = player.penanceOnAbility === ab.number;
+    const pm = player.abilityPlusMinusTokens[ab.number] || 0;
+    const upgLvl = ab.upgradeLevel;
+    const chosenUpg = upgLvl === 2 ? player.lvl2Upgrade : player.lvl3Upgrade;
+    const upgDef = charDef.upgrades.find(u => u.level === upgLvl);
+    let upgText = '';
+    if (chosenUpg !== 'none' && upgDef) {
+      const side = chosenUpg === 'sideA' ? upgDef.sideA : upgDef.sideB;
+      upgText = side.ability1Name === ab.name ? side.ability1Text : side.ability2Text;
+    }
+
+    html += `
+      <div class="bg-black/45 rounded-xl p-2.5 border ${hasPen ? 'border-amber-400 gold-glow' : 'border-amber-500/20'}">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <div class="text-xs font-bold text-amber-200">${ab.number}. ${ab.name}</div>
+          <div class="flex items-center gap-1">
+            <button data-ab-pen="${ab.number}" class="btn-ab-pen text-[10px] px-2 py-0.5 rounded ${hasPen ? 'btn-gold' : 'btn-dark'}">${hasPen ? (player.penanceFlipped ? '☠ Flipped' : '⚖ Penance') : 'Set Penance'}</button>
+            ${hasPen ? `<button id="btn-flip-penance" class="btn-dark text-[10px] px-1.5 py-0.5 rounded text-rose-300" title="Flip Penance">↻</button>` : ''}
+          </div>
+        </div>
+        <div class="flex flex-col gap-1 mb-1.5">
+          ${ab.tiers.map(t => `<div class="flex items-center justify-between text-[11px] bg-white/5 px-2 py-1 rounded">
+            <span class="font-semibold text-amber-300/90">${t.requirement}</span>
+            <span class="text-white font-semibold">${t.effect}</span>
+          </div>`).join('')}
+        </div>
+        ${ab.special ? `<div class="text-[10px] text-amber-100/75 italic mb-1.5">${ab.special}</div>` : ''}
+        ${upgText ? `<div class="text-[10px] text-emerald-300 bg-emerald-950/50 border border-emerald-500/30 rounded px-2 py-1 mb-1.5">★ Lv.${upgLvl} Upgrade: ${upgText}</div>` : ''}
+        <div class="flex items-center justify-between text-[10px] text-amber-200/70 pt-1 border-t border-white/10">
+          <span>Ability ±1 Tokens: <strong class="text-white">${pm}</strong></span>
+          <div class="flex gap-1">
+            <button data-ab-pm="${ab.number}:-1" class="btn-ab-pm btn-dark px-2 py-0.5 rounded">-1</button>
+            <button data-ab-pm="${ab.number}:1" class="btn-ab-pm btn-dark px-2 py-0.5 rounded">+1</button>
+          </div>
+        </div>
+      </div>`;
+  });
+
+  // Level 2 & Level 3 Upgrades Selector
+  charDef.upgrades.forEach(u => {
+    const cur = u.level === 2 ? player.lvl2Upgrade : player.lvl3Upgrade;
+    html += `
+      <div class="bg-black/45 rounded-xl p-2.5 border border-emerald-500/25">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-bold text-emerald-300">Level ${u.level} Upgrade</span>
+          <div class="flex gap-1">
+            ${['none', 'sideA', 'sideB'].map(opt => `<button data-upg="${u.level}:${opt}" class="btn-upg text-[10px] px-2 py-0.5 rounded ${cur === opt ? 'btn-gold' : 'btn-dark'}">${opt === 'none' ? 'Off' : opt === 'sideA' ? 'Side A' : 'Side B'}</button>`).join('')}
+          </div>
+        </div>
+        <div class="text-[10px] text-amber-100/75 space-y-1">
+          <div><strong class="text-amber-200">A:</strong> [${u.sideA.ability1Name}] ${u.sideA.ability1Text} / [${u.sideA.ability2Name}] ${u.sideA.ability2Text}</div>
+          <div><strong class="text-amber-200">B:</strong> [${u.sideB.ability1Name}] ${u.sideB.ability1Text} / [${u.sideB.ability2Name}] ${u.sideB.ability2Text}</div>
+        </div>
+      </div>`;
+  });
+
+  container.innerHTML = html;
+
+  // Bind drawer buttons
+  container.querySelectorAll('.btn-ab-pen').forEach(b => {
+    b.onclick = () => {
+      const n = Number(b.dataset.abPen);
+      mutateState(`Placed Penance on Ability ${n}`, s => {
+        const p = s.players[viewedPlayerIndex];
+        p.penanceOnAbility = p.penanceOnAbility === n ? null : n;
+        p.penanceFlipped = false;
+        return s;
+      }, 'token');
+    };
+  });
+  const flipPen = container.querySelector('#btn-flip-penance');
+  if (flipPen) flipPen.onclick = () => mutateState('Flipped Penance Token', s => { s.players[viewedPlayerIndex].penanceFlipped = !s.players[viewedPlayerIndex].penanceFlipped; return s; }, 'token');
+  container.querySelectorAll('.btn-ab-pm').forEach(b => {
+    b.onclick = () => {
+      const [num, d] = b.dataset.abPm.split(':').map(Number);
+      mutateState(null, s => {
+        const p = s.players[viewedPlayerIndex];
+        p.abilityPlusMinusTokens[num] = Math.max(0, (p.abilityPlusMinusTokens[num] || 0) + d);
+        return s;
+      }, 'token');
+    };
+  });
+  container.querySelectorAll('.btn-upg').forEach(b => {
+    b.onclick = () => {
+      const [lvl, opt] = b.dataset.upg.split(':');
+      mutateState(`Set Lv.${lvl} Upgrade → ${opt}`, s => {
+        const p = s.players[viewedPlayerIndex];
+        if (lvl === '2') p.lvl2Upgrade = opt; else p.lvl3Upgrade = opt;
+        return s;
+      }, 'select');
+    };
+  });
+}
+
+let abilitiesOpen = false;
+function toggleAbilitiesDrawer(force = null) {
+  abilitiesOpen = force !== null ? force : !abilitiesOpen;
+  document.getElementById('abilities-drawer').style.transform = abilitiesOpen ? 'translateX(0)' : 'translateX(115%)';
+}
+
+// Generic Modal Helpers
+function openModal(title, bodyHtml) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = bodyHtml;
+  document.getElementById('generic-modal').classList.remove('hidden');
+}
+function closeModal() { document.getElementById('generic-modal').classList.add('hidden'); }
+
+function openInspectModal(ent) {
+  const m = ent.meta;
+  let img = ent.frontUrl, title = 'Card Inspector', desc = '';
+  if (m.zone === 'gate') {
+    img = m.gate.flippedToBoss ? m.def.bossImage : m.def.gateImage;
+    title = m.gate.flippedToBoss ? `BOSS: ${m.def.bossName}` : `GATE LV.${m.def.level}: ${m.def.gateName}`;
+    desc = m.gate.flippedToBoss ? `Boss HP: ${Math.max(0, m.def.bossHp - m.gate.damage)} / ${m.def.bossHp} · Minion Req: ${m.def.minionReq}` : `Unlock Requirement: ${m.def.unlockRequirement} · Minion Req: ${m.def.minionReq}`;
+  } else if (m.zone === 'minion') {
+    img = m.def.image;
+    title = `${m.def.name} (${m.def.type})`;
+    desc = `HP: ${Math.max(0, m.def.hp - m.enemy.damage)} / ${m.def.hp} · Haunt Tokens: ${m.enemy.tokens.length}`;
+  } else if (m.zone === 'character') {
+    img = m.player.side === 'infernal' ? m.def.infernalImage : m.def.radiantImage;
+    title = `${m.def.name} — ${m.player.side === 'infernal' ? m.def.infernalTitle : m.def.radiantTitle}`;
+    desc = m.player.side === 'infernal' ? m.def.infernalSpecialText : m.def.radiantSpecialText;
+  } else if (m.def) {
+    img = m.def.image;
+    title = `${m.def.rank} of ${m.def.suit.toUpperCase()} (${m.def.alignment.toUpperCase()})`;
+    desc = `Action: ${m.def.actionText}`;
+  }
+  openModal(title, `
+    <div class="flex flex-col sm:flex-row items-center gap-5">
+      <img src="${img}" alt="${title}" class="w-60 sm:w-72 rounded-xl border-2 border-amber-400/50 shadow-2xl" />
+      <div class="flex-1 space-y-3">
+        <div class="text-sm text-amber-100 leading-relaxed">${desc}</div>
+        <div class="text-xs text-amber-200/60">Tip: Left-click any 3D card on the table for quick play/move actions.</div>
+      </div>
+    </div>
+  `);
+}
+
+function openPileModal(initialTab = 'discard') {
+  const renderTab = (tab) => {
+    const tabs = [
+      { id: 'discard', label: `Discard (${gameState.discardPile.length})` },
+      { id: 'lost', label: `Lost (${gameState.lostPile.length})` },
+      { id: 'deck', label: `Soul Deck (${gameState.soulDeck.length})` },
+      { id: 'minions', label: `Minion Discard (${gameState.minionDiscard.length})` },
+    ];
+    let listHtml = '';
+    if (tab === 'minions') {
+      listHtml = gameState.minionDiscard.length
+        ? gameState.minionDiscard.map((mId, idx) => {
+            const md = MINION_DEF_MAP[mId];
+            return `<div class="flex items-center justify-between bg-black/45 p-2 rounded-lg border border-amber-500/20">
+              <div class="flex items-center gap-2"><img src="${md.image}" class="w-9 h-12 object-cover rounded" /><div><div class="text-xs font-bold text-rose-200">${md.name}</div><div class="text-[10px] opacity-65">${md.type} · ${md.hp} HP</div></div></div>
+              <button data-revive-m="${idx}" class="btn-revive-m btn-dark text-[11px] px-2.5 py-1 rounded-md">Return to Board</button>
+            </div>`;
+          }).join('')
+        : '<div class="text-xs text-amber-100/50 py-6 text-center">No defeated minions yet.</div>';
+    } else {
+      const pile = tab === 'discard' ? gameState.discardPile : tab === 'lost' ? gameState.lostPile : gameState.soulDeck;
+      listHtml = pile.length
+        ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${pile.map(c => {
+            const d = SOUL_DEF_MAP[c.cardId];
+            return `<div class="bg-black/45 p-2 rounded-lg border border-amber-500/20 flex flex-col gap-1.5">
+              <div class="flex items-center gap-2">
+                <img src="${d.image}" class="w-10 h-14 object-cover rounded border border-white/15" />
+                <div><div class="text-xs font-bold" style="color:${SUIT_MAP[d.suit].color}">${d.rank}${SUIT_MAP[d.suit].sym}</div><div class="text-[10px] opacity-70 capitalize">${d.alignment}</div></div>
+              </div>
+              <div class="grid grid-cols-3 gap-1">
+                <button data-pm="${tab}:${c.uid}:hand" class="btn-pm btn-dark text-[10px] py-0.5 rounded">Hand</button>
+                <button data-pm="${tab}:${c.uid}:river" class="btn-pm btn-dark text-[10px] py-0.5 rounded">River</button>
+                <button data-pm="${tab}:${c.uid}:bank" class="btn-pm btn-dark text-[10px] py-0.5 rounded">Bank</button>
+              </div>
+            </div>`;
+          }).join('')}</div>`
+        : '<div class="text-xs text-amber-100/50 py-6 text-center">This pile is empty.</div>';
+    }
+
+    openModal('Pile Inspector', `
+      <div class="flex flex-wrap gap-1.5 mb-3">
+        ${tabs.map(t => `<button data-ptab="${t.id}" class="btn-ptab text-xs px-3 py-1.5 rounded-lg ${tab === t.id ? 'btn-gold' : 'btn-dark'}">${t.label}</button>`).join('')}
+      </div>
+      ${listHtml}
+    `);
+
+    const body = document.getElementById('modal-body');
+    body.querySelectorAll('.btn-ptab').forEach(b => b.onclick = () => renderTab(b.dataset.ptab));
+    body.querySelectorAll('.btn-pm').forEach(b => {
+      b.onclick = () => {
+        const [from, cardUid, to] = b.dataset.pm.split(':');
+        handleMoveCard(from, cardUid, to);
+        renderTab(tab);
+      };
+    });
+    body.querySelectorAll('.btn-revive-m').forEach(b => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.reviveM);
+        mutateState('Returned Minion from Discard to Arena', s => {
+          const [mId] = s.minionDiscard.splice(idx, 1);
+          if (mId) s.activeMinions.push({ uid: uid('en'), minionId: mId, damage: 0, tokens: [] });
+          return s;
+        }, 'slam');
+        renderTab(tab);
+      };
+    });
+  };
+  renderTab(initialTab);
+}
+
+function openRulesModal() {
+  openModal('Drawing Dead — Phases & Keywords', `
+    <div class="space-y-4">
+      <div>
+        <h4 class="font-display text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">Turn Phases</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${PHASES_REF.map(p => `<div class="bg-black/45 p-2.5 rounded-lg border border-amber-500/20">
+            <div class="text-xs font-bold text-amber-200">${p.step}. ${p.name}</div>
+            <div class="text-[11px] text-amber-100/80 mt-1 leading-relaxed">${p.summary}</div>
+          </div>`).join('')}
+        </div>
+      </div>
+      <div>
+        <h4 class="font-display text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">Keywords</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${KEYWORDS_REF.map(k => `<div class="bg-black/45 p-2 rounded-lg border border-amber-500/15">
+            <span class="text-xs font-bold text-amber-300">${k.term}:</span>
+            <span class="text-[11px] text-amber-100/80 ml-1">${k.desc}</span>
+          </div>`).join('')}
+        </div>
+      </div>
+    </div>
+  `);
+}
+
+function openLogModal() {
+  openModal('Action Log', `
+    <div class="space-y-1.5">
+      ${gameState.logs.map(l => `<div class="text-xs bg-black/40 px-3 py-1.5 rounded-lg border border-white/5 flex justify-between gap-3">
+        <span class="text-amber-100/90">${l.text}</span>
+        <span class="text-[10px] text-amber-200/50 font-mono shrink-0">${l.time}</span>
+      </div>`).join('')}
+    </div>
+  `);
+}
+
+function syncAll() {
+  sync3DScene();
+  syncHUD();
+}
+
+// ============================================================================
+// 10. SETUP SCREEN & GLOBAL UI BINDINGS
+// ============================================================================
+function renderSetupCharacters() {
+  const grid = document.getElementById('setup-char-grid');
+  grid.innerHTML = '';
+  ALL_CHARACTERS.forEach(ch => {
+    const p1 = setupConfig.characters[0] === ch.id;
+    const p2 = setupConfig.playerCount === 2 && setupConfig.characters[1] === ch.id;
+    const card = document.createElement('button');
+    card.className = `relative rounded-xl overflow-hidden border-2 text-left transition-all ${p1 ? 'border-amber-400 gold-glow' : p2 ? 'border-sky-400' : 'border-amber-500/20 opacity-75 hover:opacity-100'}`;
+    card.innerHTML = `
+      <img src="${ch.radiantImage}" alt="${ch.name}" class="w-full h-36 object-cover" />
+      <div class="p-2 bg-black/80">
+        <div class="flex items-center justify-between">
+          <span class="font-display text-xs font-bold text-amber-200">${ch.name}</span>
+          <span class="text-[10px] text-rose-300 font-bold">${ch.maxHp}♥</span>
+        </div>
+        <div class="text-[10px] text-amber-100/65 truncate">${ch.radiantTitle}</div>
+      </div>
+      ${p1 ? '<span class="absolute top-1.5 right-1.5 bg-amber-400 text-black text-[10px] font-extrabold px-1.5 py-0.5 rounded">P1</span>' : ''}
+      ${p2 ? '<span class="absolute top-1.5 right-1.5 bg-sky-400 text-black text-[10px] font-extrabold px-1.5 py-0.5 rounded">P2</span>' : ''}`;
+    card.onclick = () => {
+      if (setupConfig.playerCount === 1) {
+        setupConfig.characters[0] = ch.id;
+      } else {
+        if (setupConfig.characters[0] === ch.id) return;
+        setupConfig.characters[1] = ch.id;
+      }
+      SFX.select();
+      renderSetupCharacters();
+    };
+    grid.appendChild(card);
+  });
+  document.getElementById('setup-char-hint').textContent = setupConfig.playerCount === 1 ? 'Click to pick P1' : 'Click to pick P2 (P1 = Gold)';
+}
+
+function bindUI() {
+  // Setup Controls
+  document.querySelectorAll('.setup-pcount').forEach(b => {
+    b.onclick = () => {
+      setupConfig.playerCount = Number(b.dataset.pcount);
+      document.querySelectorAll('.setup-pcount').forEach(x => {
+        x.className = `setup-pcount ${Number(x.dataset.pcount) === setupConfig.playerCount ? 'btn-gold' : 'btn-dark'} py-1.5 rounded-lg text-xs`;
+      });
+      if (setupConfig.playerCount === 2 && setupConfig.characters[0] === setupConfig.characters[1]) {
+        setupConfig.characters[1] = ALL_CHARACTERS.find(c => c.id !== setupConfig.characters[0]).id;
+      }
+      renderSetupCharacters();
+    };
+  });
+
+  document.getElementById('btn-start-game').onclick = () => {
+    const diff = document.getElementById('setup-difficulty').value;
+    gameState = createNewGame({
+      playerCount: setupConfig.playerCount,
+      characters: setupConfig.characters,
+      difficulty: diff,
+      variants: {
+        prettyPenance: document.getElementById('var-penance').checked,
+        shrinkingSoul: document.getElementById('var-shrinking').checked,
+        harrowingCharity: document.getElementById('var-charity').checked,
+      },
+    });
+    undoStack = [];
+    viewedPlayerIndex = 0;
+    saveToStorage();
+    document.getElementById('setup-modal').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('btn-close-setup').classList.remove('hidden');
+    SFX.bossFlip();
+    syncAll();
+    showToast('Welcome to the 3D Arena — Deal 6 to begin!', 'gold');
+  };
+
+  const saved = loadFromStorage();
+  if (saved && saved.gameStarted) {
+    const rBtn = document.getElementById('btn-resume-save');
+    rBtn.classList.remove('hidden');
+    rBtn.onclick = () => {
+      gameState = saved;
+      viewedPlayerIndex = 0;
+      document.getElementById('setup-modal').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('btn-close-setup').classList.remove('hidden');
+      SFX.select();
+      syncAll();
+      showToast('Resumed saved 3D table');
+    };
+  }
+
+  document.getElementById('btn-close-setup').onclick = () => document.getElementById('setup-modal').classList.add('hidden');
+  document.getElementById('btn-menu').onclick = () => document.getElementById('setup-modal').classList.remove('hidden');
+
+  // Phase Stepper
+  const PHASES = ['deal', 'enemy', 'character', 'cleanup'];
+  document.querySelectorAll('.phase-pill').forEach(b => {
+    b.onclick = () => mutateState(`Phase → ${b.dataset.phase.toUpperCase()}`, s => { s.phase = b.dataset.phase; return s; }, 'select');
+  });
+  document.getElementById('btn-next-phase').onclick = () => {
+    const idx = PHASES.indexOf(gameState.phase);
+    if (idx < 3) {
+      const nextP = PHASES[idx + 1];
+      mutateState(`Phase → ${nextP.toUpperCase()}`, s => { s.phase = nextP; return s; }, 'select');
+    } else {
+      mutateState(`Turn ${gameState.turnNumber + 1} started`, s => {
+        s.phase = 'deal';
+        s.turnNumber += 1;
+        if (s.playerCount === 2) s.activePlayerIndex = s.activePlayerIndex === 0 ? 1 : 0;
+        return s;
+      }, 'deal');
+    }
+  };
+
+  // Player Switch
+  document.getElementById('btn-p1').onclick = () => { viewedPlayerIndex = 0; SFX.select(); syncAll(); };
+  document.getElementById('btn-p2').onclick = () => { viewedPlayerIndex = 1; SFX.select(); syncAll(); };
+
+  // Top Utilities
+  document.getElementById('btn-undo').onclick = handleUndo;
+  document.getElementById('btn-camera').onclick = () => {
+    cameraPreset = (cameraPreset + 1) % CAM_PRESETS.length;
+    camYawOffset = 0; camPitchOffset = 0;
+    document.getElementById('cam-label').textContent = CAM_PRESETS[cameraPreset].name;
+    SFX.select();
+    showToast(`Camera: ${CAM_PRESETS[cameraPreset].name}`);
+  };
+  document.getElementById('btn-abilities-toggle').onclick = () => toggleAbilitiesDrawer();
+  document.getElementById('btn-close-abilities').onclick = () => toggleAbilitiesDrawer(false);
+  document.getElementById('btn-piles').onclick = () => openPileModal('discard');
+  document.getElementById('btn-rules').onclick = openRulesModal;
+  document.getElementById('btn-log').onclick = openLogModal;
+  document.getElementById('btn-mute').onclick = () => {
+    const m = SFX.toggleMute();
+    document.getElementById('btn-mute').innerHTML = `<i data-lucide="${m ? 'volume-x' : 'volume-2'}" class="w-4 h-4"></i>`;
+    lucide.createIcons();
+    showToast(m ? 'Sound Muted' : 'Sound On');
+  };
+
+  // Left Dock Actions
+  document.getElementById('btn-deal-6').onclick = () => handleDealToRiver(6);
+  document.getElementById('btn-deal-1').onclick = () => handleDealToRiver(1);
+  document.getElementById('btn-draw-3').onclick = () => handleDrawToHand(3);
+  document.getElementById('btn-draw-1').onclick = () => handleDrawToHand(1);
+  document.querySelectorAll('.btn-reveal').forEach(b => b.onclick = () => handleRevealSoulCards(Number(b.dataset.reveal)));
+  document.getElementById('btn-shred-1').onclick = () => handleShredSoulCards(1);
+  document.getElementById('btn-recycle-1').onclick = () => handleRecycleLost(1);
+  document.getElementById('btn-shuffle-deck').onclick = handleShuffleSoulDeck;
+  document.getElementById('btn-reshuffle-discard').onclick = handleReshuffleDiscard;
+  document.getElementById('btn-reveal-minion').onclick = handleRevealMinion;
+  document.getElementById('btn-flip-gate').onclick = handleFlipActiveGate;
+  document.getElementById('btn-resolve-river').onclick = handleResolveRiver;
+  document.getElementById('btn-clear-sel').onclick = () => mutateState(null, s => { s.river.forEach(c => c.selected = false); return s; }, 'deselect');
+  document.getElementById('btn-discard-revealed').onclick = () => mutateState('Discarded remaining Revealed cards', s => {
+    s.discardPile = [...s.revealedTray.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
+    s.revealedTray = [];
+    return s;
+  }, 'slam');
+
+  // Character Controls
+  document.getElementById('btn-flip-char').onclick = () => mutateState('Flipped Character side', s => {
+    const p = s.players[viewedPlayerIndex];
+    p.side = p.side === 'radiant' ? 'infernal' : 'radiant';
+    return s;
+  }, 'bossFlip');
+  document.getElementById('btn-hp-minus').onclick = () => mutateState('Character took 1 💥', s => { s.players[viewedPlayerIndex].damage += 1; return s; }, 'damage');
+  document.getElementById('btn-hp-plus').onclick = () => mutateState('Character healed 1 ♥', s => { s.players[viewedPlayerIndex].damage = Math.max(0, s.players[viewedPlayerIndex].damage - 1); return s; }, 'heal');
+  document.getElementById('btn-discard-bank').onclick = () => {
+    if (!getActivePlayer().bank.length) return;
+    mutateState('Discarded entire Bank', s => {
+      const p = s.players[viewedPlayerIndex];
+      s.discardPile = [...p.bank.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
+      p.bank = [];
+      return s;
+    }, 'slam');
+  };
+  document.getElementById('btn-give-token').onclick = () => {
+    if (!stampModeToken) { showToast('Click a token first, then click Give to Ally', 'sky'); return; }
+    const other = viewedPlayerIndex === 0 ? 1 : 0;
+    const tok = stampModeToken;
+    mutateState(`Gave ${TOKEN_META[tok].label} to P${other + 1}`, s => {
+      if (s.players[viewedPlayerIndex].tokens[tok] > 0) {
+        s.players[viewedPlayerIndex].tokens[tok]--;
+        s.players[other].tokens[tok]++;
+      }
+      return s;
+    }, 'token');
+    setStampMode(null);
+  };
+
+  document.getElementById('btn-cancel-stamp').onclick = () => setStampMode(null);
+  document.getElementById('ctx-close').onclick = closeContextMenu;
+  document.getElementById('modal-close').onclick = closeModal;
+  document.getElementById('generic-modal').addEventListener('click', (e) => { if (e.target.id === 'generic-modal') closeModal(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { setStampMode(null); closeContextMenu(); closeModal(); }
+  });
+}
+
+window.onload = () => {
+  lucide.createIcons();
+  initThree();
+  renderSetupCharacters();
+  bindUI();
+};
+</script>
+</body>
+</html>
