@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  html, body, #root {
+    height: 100%;
+    font-family: var(--font-sans);
+    background-color: #14110f;
+    color: #f3ece0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button, [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle dark saloon tabletop surface */
+.table-surface {
+  background-color: #171311;
+  background-image:
+    radial-gradient(ellipse at 50% 35%, rgba(62, 42, 28, 0.36) 0%, rgba(20, 17, 15, 0.92) 72%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 8px
+    );
+}
+
+/* Parchment card surface for text-only ability cards */
+.parchment-card {
+  background-color: #efe4cd;
+  background-image: radial-gradient(circle at 80% 20%, rgba(212, 184, 134, 0.35), transparent 60%);
+  color: #241912;
+}
+
+/* Custom thin dark scrollbars for horizontal trays and modals */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(20, 17, 15, 0.5);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(168, 139, 102, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(201, 165, 114, 0.6);
+}

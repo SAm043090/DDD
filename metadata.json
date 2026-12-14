@@ -1,0 +1,8 @@
+{
+  "name": "Drawing Dead",
+  "description": "Online tabletop board game sandbox for Drawing Dead — manipulate Soul Cards, Minions, Gates, Bosses, and Tokens in browser or tablet landscape.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
