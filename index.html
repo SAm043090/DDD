@@ -2676,6 +2676,14 @@ function enterCharacterAuto() {
 }
 function enterCleanupAuto() {
   if (!gameState) return;
+  // Re-entry guard (Saejima phase7 verification): Cleanup auto-settlement
+  // (Haunt etc.) must run once per turn. Re-entering Cleanup in the same
+  // turn (e.g. phase pill) only switches the phase back, no re-settlement.
+  if (ensureAutoDone(gameState).cleanup === gameState.turnNumber) {
+    mutateState('Phase → CLEANUP', s => { s.phase = 'cleanup'; return s; }, 'select');
+    showToast('Cleanup 今回合已自動結算，唔會重複結算 Haunt。', 'sky');
+    return;
+  }
   let lines = [];
   mutateState('Cleanup Phase (auto)', (s) => {
     ensureAutoDone(s);
@@ -2691,6 +2699,9 @@ function enterCleanupAuto() {
       if (g.gateBossId === 'G008') { s.players.forEach(pl => pl.damage += 3); lines.push('Passive KALI: 3 💥 to all Characters on entering play.'); }
       revealMinionsToReq(s, lines);
     } else if (!g.flippedToBoss) lines.push(`Gate not unlocked yet (${def.unlockRequirement}).`);
+    // River disposition (Rules p.12) after Gate-unlock check (G012 needs
+    // River values), before Haunt settlement.
+    resolveRiverDisposition(s, lines);
     // Haunt: card text wins over rulebook keyword (TAM B1) — Ferhity card
     // says end of each Cleanup Phase, 1 dmg per token, settled last.
     s.activeMinions.forEach(en => { if (en.tokens.length) { en.damage += en.tokens.length; lines.push(`Haunt (end of Cleanup, card text): ${MINION_DEF_MAP[en.minionId].name} takes ${en.tokens.length} 💥.`); } });
@@ -3075,7 +3086,7 @@ function actionValueChoices(label, head, deltas) {
 const STAGE_GUIDE = {
   deal:      { title: '1 · Deal Phase',      hint: () => '自動 Deal 6 入 River，跟住自動判斷 Enemy。' },
   enemy:     { title: '2 · Enemy Phase',     hint: () => '已按 River 自動判斷每隻敵人 Strong/Weak/唔出招。要揀嘅效果喺面板揀，之後㩒 Next Phase。' },
-  character: { title: '3 · Character Phase', hint: () => '已自動抽 3：1 張入 River、1 張 Action、1 張 Gate/Bank。揀 River 卡發動 1 個技能，再 Resolve River。' },
+  character: { title: '3 · Character Phase', hint: () => '已自動抽 3：1 張入 River、1 張 Action、1 張 Gate/Bank。撳 READY 技能套用（多組合會俾你揀），Cleanup 自動 Used→Discard、Unused→Lost。' },
   cleanup:   { title: '4 · Cleanup Phase',   hint: () => '已自動結算 Haunt / 補 Minion / Gate 解鎖。㩒 Next Phase 開新回合。' },
 };
 function updateStageGuide() {
@@ -3232,10 +3243,191 @@ function bestTierForAbility(ab, cards) {
   return { met, best, ready: best >= 0 };
 }
 function riverCardsForAbilities() {
-  const sel = gameState.river.filter(c => c.selected);
-  const src = sel.length ? sel : gameState.river;
-  return { usingSelected: sel.length > 0, count: src.length,
+  const src = gameState.river; // used cards stay in River until Cleanup (p.12)
+  return { usingSelected: false, count: src.length,
     cards: src.map(c => { const suit = getEffectiveSuit(c); return { value: getEffectiveValue(c), suit, alignment: SUIT_MAP[suit].alignment }; }) };
+}
+
+// ---- Phase 7: click-to-apply skills + combination choice (TAM) ----
+// Basis: Character Phase activates 1 Ability, placing Penance; River cards
+// USED to activate go to Discard, unused River cards go to Lost (Rules p.12,
+// see report Phase 5 A1). Cleanup auto-handles that disposition (TAM), after
+// the Gate-unlock check that may still need River values (G012, Rules p.15).
+function requirementCardCount(req) {
+  const r = String(req).toUpperCase();
+  let m = r.match(/\((\d+)\)/); if (m) return Number(m[1]);
+  if (r.includes('FULL HOUSE')) return 5;
+  if (r.includes('FOUR OF A KIND')) return 4;
+  if (r.includes('TWO PAIRS')) return 4;
+  if (r.includes('3 OF A KIND') || r.includes('THREE OF A KIND')) return 3;
+  if (r.includes('PAIR')) return 2;
+  return 0;
+}
+// All minimal combinations (exact requirement size) of River cards meeting
+// a tier. Minimal size is an assumption (see report ask-list): the
+// requirement names the count; extra cards are not added.
+function combosForRequirement(req, river) {
+  const n = requirementCardCount(req);
+  const cards = river || gameState.river;
+  if (!n || cards.length < n) return [];
+  const out = [];
+  const idx = [];
+  (function rec(start) {
+    if (idx.length === n) {
+      const subset = idx.map(i => cards[i]);
+      const eff = subset.map(c => { const suit = getEffectiveSuit(c); return { value: getEffectiveValue(c), suit, alignment: SUIT_MAP[suit].alignment }; });
+      if (requirementMet(req, eff)) out.push(subset.map(c => c.uid));
+      return;
+    }
+    for (let i = start; i <= cards.length - (n - idx.length); i++) { idx.push(i); rec(i + 1); idx.pop(); }
+  })(0);
+  return out;
+}
+function skillComboOptions(ab, river) {
+  const opts = [];
+  ab.tiers.forEach((t, ti) => combosForRequirement(t.requirement, river).forEach(uids => opts.push({ tier: ti, uids })));
+  return opts;
+}
+function cardLabelByUid(uid) {
+  const c = gameState.river.find(x => x.uid === uid);
+  if (!c) return uid;
+  const d = SOUL_DEF_MAP[c.cardId];
+  return `${d.rank}${SUIT_MAP[getEffectiveSuit(c)].sym}`;
+}
+function parseAbilityEffect(effect) {
+  const e = String(effect).toUpperCase();
+  const num = re => { const m = e.match(re); return m ? Number(m[1]) : 0; };
+  return {
+    dmg: num(/^(\d+) 💥/) || num(/(\d+) 💥 TO ALL/),
+    allEnemies: e.includes('TO ALL ENEMIES'),
+    targets: num(/TARGET (\d+)/) || 1,
+    heal: num(/HEAL (\d+)/),
+    recycle: num(/RECYCLE (\d+)/),
+    bank: num(/BANK (\d+)/),
+    gainPm: e.includes('GAIN A +-1') ? 1 : num(/GAIN (\d+) \+-1/),
+    takeDmg: num(/TAKE (\d+) 💥/),
+  };
+}
+function enemyTargets() {
+  const list = gameState.activeMinions.map(en => ({ key: 'minion:' + en.uid, label: MINION_DEF_MAP[en.minionId].name }));
+  const g = gameState.gateStack[getActiveGateIndex(gameState.gateStack)];
+  if (g.flippedToBoss && !g.defeated) list.push({ key: 'boss', label: 'BOSS ' + GATE_DEF_MAP[g.gateBossId].bossName.split(',')[0] });
+  return list;
+}
+// Clicking a READY skill: if several combinations (or tiers) exist, the
+// player chooses the combination; a single combination applies directly
+// (after target/token choices the effect itself requires).
+function handleApplySkill(abNumber) {
+  // Phase guard (Saejima phase7 verification): Rules p.12 — activating an
+  // Ability is a Character Phase action, so skill apply is Character Phase
+  // only. (If TAM wants sandbox freedom to apply in any phase, this guard
+  // is the one place to relax.)
+  if (!gameState || gameState.phase !== 'character') {
+    showToast('技能只可以喺 Character Phase 發動（Rules p.12：Activate 1 Ability）。', 'crimson');
+    return;
+  }
+  const player = getActivePlayer();
+  const charDef = CHAR_DEF_MAP[player.characterId];
+  const ab = charDef.abilities.find(a => a.number === abNumber);
+  if (!ab) return;
+  if (gameState.abilityUsedTurn === gameState.turnNumber) { showToast('今回合已發動 1 個技能（Rules p.12：Activate 1 Ability）。', 'crimson'); return; }
+  const opts = skillComboOptions(ab);
+  if (!opts.length) { showToast(`${ab.name}：River 未組成可用組合。`, 'crimson'); return; }
+  if (opts.length === 1) { beginApplySkill(ab, opts[0]); return; }
+  const choices = opts.map(o => ({
+    label: `${ab.tiers[o.tier].requirement} → ${ab.tiers[o.tier].effect}｜用 ${o.uids.map(cardLabelByUid).join(' ')}`,
+    cls: 'btn-gold', fn: () => beginApplySkill(ab, o),
+  }));
+  showActionPanel(`✨ ${ab.name} — 揀組合`, `River 有 ${opts.length} 個可用組合，揀用邊組卡發動（用咗嘅 ★USED，Cleanup 入 Discard；未用入 Lost，Rules p.12）：`, choices);
+}
+function beginApplySkill(ab, opt) {
+  const fx = parseAbilityEffect(ab.tiers[opt.tier].effect);
+  const chosen = { targets: [], pmTokens: [] };
+  const needTargets = (fx.dmg > 0 && !fx.allEnemies) ? fx.targets : 0;
+  const askToken = () => {
+    if (chosen.pmTokens.length < fx.gainPm) {
+      showActionPanel(`✨ ${ab.name} — 揀 token`, `揀第 ${chosen.pmTokens.length + 1}/${fx.gainPm} 個 +-1 token：`, [
+        { label: '+1 token', cls: 'btn-gold', fn: () => { chosen.pmTokens.push('plus1'); askToken(); } },
+        { label: '-1 token', cls: 'btn-gold', fn: () => { chosen.pmTokens.push('minus1'); askToken(); } },
+      ]);
+      return;
+    }
+    executeApplySkill(ab, opt, fx, chosen);
+  };
+  const askTarget = () => {
+    const avail = enemyTargets().filter(t => !chosen.targets.includes(t.key));
+    if (chosen.targets.length < needTargets && avail.length) {
+      showActionPanel(`✨ ${ab.name} — 揀目標`, `揀第 ${chosen.targets.length + 1}/${needTargets} 個目標（${fx.dmg} 💥）：`,
+        avail.map(t => ({ label: t.label, cls: 'btn-gold', fn: () => { chosen.targets.push(t.key); askTarget(); } })));
+      return;
+    }
+    askToken();
+  };
+  askTarget();
+}
+function executeApplySkill(ab, opt, fx, chosen) {
+  // Same Character-Phase-only guard as handleApplySkill, in case the phase
+  // changed while a combination/target choice panel was open (Rules p.12).
+  if (!gameState || gameState.phase !== 'character') {
+    showToast('技能只可以喺 Character Phase 發動（Rules p.12：Activate 1 Ability）。', 'crimson');
+    return;
+  }
+  const tier = ab.tiers[opt.tier];
+  const lines = [];
+  mutateState(`✨ Ability ${ab.name}: ${tier.requirement} → ${tier.effect}`, (s) => {
+    const p = s.players[s.activePlayerIndex];
+    const cd = CHAR_DEF_MAP[p.characterId];
+    // Mark used River cards; they stay in River (★USED) until Cleanup.
+    opt.uids.forEach(u => { const c = s.river.find(x => x.uid === u); if (c) c.selected = true; });
+    p.penanceOnAbility = ab.number; p.penanceFlipped = false;
+    s.abilityUsedTurn = s.turnNumber;
+    lines.push(`用 ${opt.uids.map(cardLabelByUid).join(' ')} 發動 ${ab.name}（${tier.requirement} → ${tier.effect}），已標 ★USED，Penance 放上技能 ${ab.number}。`);
+    const hit = key => {
+      if (key === 'boss') { const g = s.gateStack[getActiveGateIndex(s.gateStack)]; g.damage += fx.dmg; lines.push(`BOSS 受 ${fx.dmg} 💥。`); }
+      else { const en = s.activeMinions.find(x => 'minion:' + x.uid === key); if (en) { en.damage += fx.dmg; lines.push(`${MINION_DEF_MAP[en.minionId].name} 受 ${fx.dmg} 💥。`); } }
+    };
+    if (fx.dmg > 0 && fx.allEnemies) {
+      s.activeMinions.forEach(en => { en.damage += fx.dmg; });
+      const g = s.gateStack[getActiveGateIndex(s.gateStack)];
+      if (g.flippedToBoss && !g.defeated) g.damage += fx.dmg;
+      lines.push(`全體敵人受 ${fx.dmg} 💥。`);
+    } else if (fx.dmg > 0) {
+      if (chosen.targets.length) chosen.targets.forEach(hit);
+      else lines.push('⚠ 冇敵人可打，傷害落空。');
+    }
+    if (fx.heal > 0) { const before = p.damage; p.damage = Math.max(0, p.damage - fx.heal); lines.push(`HEAL ${before - p.damage} ♥。`); }
+    if (fx.recycle > 0) {
+      const shuf = shuffle(s.lostPile); const rec = shuf.slice(0, fx.recycle);
+      s.lostPile = shuf.slice(fx.recycle); s.discardPile = [...rec.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
+      lines.push(`RECYCLE ${fx.recycle}：${rec.length} 張 Lost → Discard。`);
+    }
+    if (fx.bank > 0) {
+      let banked = 0;
+      while (banked < fx.bank && p.bank.length < 3) { const d = drawFromSoul(s, 1); if (!d.length) break; p.bank.push({ ...d[0], tokens: [], selected: false }); banked++; }
+      lines.push(`BANK ${fx.bank}：已抽 ${banked} 張入 Bank${banked < fx.bank ? '（Bank 上限 3 / 冇牌，其餘未處理）' : ''}。`);
+    }
+    chosen.pmTokens.forEach(t => { p.tokens[t] = (p.tokens[t] || 0) + 1; });
+    if (chosen.pmTokens.length) lines.push(`獲得 token：${chosen.pmTokens.map(t => TOKEN_META[t].label).join('、')}。`);
+    if (fx.takeDmg > 0) { p.damage += fx.takeDmg; lines.push(`${cd.name} 受 ${fx.takeDmg} 💥（TAKE）。`); }
+    settleDefeats(s, lines);
+    return s;
+  }, 'slam');
+  showActionPanel(`✨ ${ab.name} 已套用`,
+    lines.join('<br/>') +
+    (ab.special ? `<div class="mt-2 text-amber-100/80">Special（未自動結算，照卡面）：${ab.special}</div>` : '') +
+    '<div class="mt-2">★USED 卡留喺 River，Cleanup 自動 Used→Discard、Unused→Lost（Rules p.12）。</div>');
+  if (pendingEnemyChoices.length) processEnemyChoices();
+}
+// Cleanup River disposition (Rules p.12): used -> Discard, unused -> Lost.
+function resolveRiverDisposition(s, lines) {
+  if (!s.river.length) return { used: 0, unused: 0 };
+  const used = s.river.filter(c => c.selected).map(c => ({ ...c, tokens: [], selected: false }));
+  const unused = s.river.filter(c => !c.selected).map(c => ({ ...c, tokens: [], selected: false }));
+  s.river = [];
+  s.discardPile = [...used, ...s.discardPile];
+  s.lostPile = [...unused, ...s.lostPile];
+  lines.push(`River 結算（Rules p.12）：${used.length} 張 Used → Discard，${unused.length} 張 Unused → Lost。`);
+  return { used: used.length, unused: unused.length };
 }
 
 function renderAbilitiesDrawer() {
@@ -3280,6 +3472,7 @@ function renderAbilitiesDrawer() {
         <div class="flex items-center justify-between gap-2 mb-1.5">
           <div class="text-xs font-bold ${readyInfo.ready ? 'text-emerald-300' : 'text-amber-200'}">${ab.number}. ${ab.name}${readyInfo.ready ? ' ✓ READY' : ''}</div>
           <div class="flex items-center gap-1">
+            ${readyInfo.ready ? `<button data-ab-apply="${ab.number}" class="btn-ab-apply btn-gold text-[10px] px-2 py-0.5 rounded font-bold">✨ 撳嚟套用</button>` : ''}
             <button data-ab-pen="${ab.number}" class="btn-ab-pen text-[10px] px-2 py-0.5 rounded ${hasPen ? 'btn-gold' : 'btn-dark'}">${hasPen ? (player.penanceFlipped ? '☠ Flipped' : '⚖ Penance') : 'Set Penance'}</button>
             ${hasPen ? `<button id="btn-flip-penance" class="btn-dark text-[10px] px-1.5 py-0.5 rounded text-rose-300" title="Flip Penance">↻</button>` : ''}
           </div>
@@ -3324,6 +3517,9 @@ function renderAbilitiesDrawer() {
   container.innerHTML = html;
 
   // Bind drawer buttons
+  container.querySelectorAll('.btn-ab-apply').forEach(b => {
+    b.onclick = () => handleApplySkill(Number(b.dataset.abApply));
+  });
   container.querySelectorAll('.btn-ab-pen').forEach(b => {
     b.onclick = () => {
       const n = Number(b.dataset.abPen);
