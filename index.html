@@ -203,6 +203,7 @@
     <div id="stage-guide" class="hud-interactive fixed top-[4.25rem] left-1/2 -translate-x-1/2 z-20 max-w-[92vw] px-4 py-2 rounded-xl glass-dark border border-amber-500/40 text-center pointer-events-none">
       <div id="stage-guide-title" class="font-display text-sm font-bold tracking-wide text-amber-300">1 · Deal Phase</div>
       <div id="stage-guide-hint" class="text-xs text-amber-100/90 mt-0.5">Deal 6 Soul Cards into the River (side panel), then press Next.</div>
+      <button id="btn-auto-phase" class="btn-gold pointer-events-auto text-[11px] px-3 py-1 rounded-md mt-1.5 font-semibold">⚙ Auto: Deal to 6 → Enemy</button>
     </div>
 
     <!-- Token Stamp Mode Banner -->
@@ -1223,8 +1224,8 @@ function sync3DScene() {
     activeKeys.add(key);
     let ent = cardMeshes.get(key);
     if (!ent) {
-      ent = createCardEntity(key, gateDef.gateImage, gateDef.bossImage, gateDef.gateName, `LV ${gateDef.level}`, '#f59e0b', 1.28, true);
-      ent.group.position.set(5.8, 2.5, -5.0);
+      ent = createCardEntity(key, gateDef.gateImage, gateDef.bossImage, gateDef.gateName, `LV ${gateDef.level}`, '#f59e0b', 1.38, true);
+      ent.group.position.set(5.3, 2.5, -5.0);
     }
     // Front (+Y) = Gate, Back (-Y) = Boss
     if (ent.frontUrl !== gateDef.gateImage) {
@@ -1237,11 +1238,11 @@ function sync3DScene() {
       ent.backMat.map = getCardTexture(gateDef.bossImage, gateDef.bossName, `HP ${gateDef.bossHp}`, '#ef4444');
       ent.backMat.needsUpdate = true;
     }
-    ent.targetPos.set(5.8, activeGate.flippedToBoss ? 0.62 : 0.45, -5.0);
+    ent.targetPos.set(5.3, activeGate.flippedToBoss ? 0.62 : 0.45, -5.0);
     // Flip 180 deg around Z to show Boss side (+tilt toward camera)
     ent.targetRot.set(activeGate.flippedToBoss ? -0.26 : 0.26, 0, activeGate.flippedToBoss ? Math.PI : 0);
-    ent.targetScale = 1.28;
-    ent.selected = activeGate.flippedToBoss;
+    ent.targetScale = 1.38;
+    ent.selected = activeGate.flippedToBoss || (typeof autoHighlightKey !== 'undefined' && autoHighlightKey === key);
     ent.glowMat.color.setHex(activeGate.flippedToBoss ? 0xef4444 : 0xf5b94e);
     ent.meta = { zone: 'gate', gate: activeGate, def: gateDef };
     updateCardTokens3D(ent, activeGate.tokens);
@@ -1270,15 +1271,15 @@ function sync3DScene() {
     const def = MINION_DEF_MAP[enemy.minionId];
     let ent = cardMeshes.get(key);
     if (!ent) {
-      ent = createCardEntity(key, def.image, MINION_BACK_URL, def.name, `${def.type} · ${def.hp}HP`, '#e11d48', 1.05, true);
+      ent = createCardEntity(key, def.image, MINION_BACK_URL, def.name, `${def.type} · ${def.hp}HP`, '#e11d48', 1.5, true);
       ent.group.position.set(-6.4, 1.5, -5.0); // Fly from Minion Deck
     }
-    const spacing = Math.min(3.1, 10.5 / Math.max(1, mCount));
-    const x = -1.2 + (i - (mCount - 1) / 2) * spacing;
-    ent.targetPos.set(x, 0.32, -4.85);
-    ent.targetRot.set(0.28, 0, 0);
-    ent.targetScale = 1.05;
-    ent.selected = false;
+    const spacing = Math.min(3.95, 11.6 / Math.max(1, mCount));
+    const x = -1.7 + (i - (mCount - 1) / 2) * spacing;
+    ent.targetPos.set(x, 0.48, -4.3);
+    ent.targetRot.set(0.34, 0, 0);
+    ent.targetScale = 1.5;
+    ent.selected = (typeof autoHighlightKey !== 'undefined' && autoHighlightKey === key);
     ent.glowMat.color.setHex(0xe11d48);
     ent.meta = { zone: 'minion', enemy, def };
     updateCardTokens3D(ent, enemy.tokens);
@@ -1437,10 +1438,10 @@ function updateWorldBadges() {
     if (m.zone === 'minion') {
       const remHp = Math.max(0, m.def.hp - m.enemy.damage);
       const pct = Math.round((remHp / m.def.hp) * 100);
-      const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.55, ent.group.position.z + 1.48));
+      const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.55, ent.group.position.z + 2.0));
       if (p.visible) {
         const haunt = m.enemy.tokens.length ? `<span class="ml-1 text-purple-300">👻${m.enemy.tokens.length}</span>` : '';
-        html += `<div class="world-badge px-2 py-0.5 rounded-lg bg-black/85 border border-rose-500/50 text-[10px] font-bold text-white shadow" style="left:${p.x}px;top:${p.y}px">
+        html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/85 border border-rose-500/50 text-[12px] font-bold text-white shadow" style="left:${p.x}px;top:${p.y}px">
           <span class="text-rose-300">${m.def.name}</span> <span class="ml-1">${remHp}/${m.def.hp}♥</span>${haunt}
           <div class="w-full h-1 bg-rose-950 rounded mt-0.5 overflow-hidden"><div class="h-full bg-rose-500" style="width:${pct}%"></div></div>
         </div>`;
@@ -1584,12 +1585,50 @@ function animate() {
 // ============================================================================
 // 7. CANVAS POINTER INTERACTION (Click, Right-Click Inspect, Drag Orbit)
 // ============================================================================
+let dragCard = null; // {ent, fromZone, cardUid, gateUid, startX, startY, active}
+const DRAGGABLE_ZONES = ['hand', 'revealed', 'river', 'bank', 'gateCard'];
+function pickEntityAt(clientX, clientY) {
+  pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+  pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(interactables, false);
+  if (!hits.length) return null;
+  const k = hits[0].object.userData.entityKey;
+  return k ? cardMeshes.get(k) : null;
+}
+function dropZoneAt(pos) {
+  if (pos.x > 2.2 && pos.z < -2.0) return 'gate';
+  if (pos.x > 3.2 && pos.z > 2.0) return 'bank';
+  if (pos.z >= -2.0 && pos.z <= 2.2) return 'river';
+  if (pos.z > 2.2) return 'hand';
+  return null;
+}
 function bindCanvasEvents(container) {
   container.addEventListener('pointermove', (e) => {
     pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
     mouseNorm.x = pointerNDC.x;
     mouseNorm.y = pointerNDC.y;
+
+    if (dragCard && !dragCard.active && Math.hypot(e.clientX - dragCard.startX, e.clientY - dragCard.startY) > 7) {
+      dragCard.active = true;
+      isDraggingTable = false;
+      closeContextMenu();
+      showToast('Drop on River (centre), Bank (bottom-right) or Gate (top-right)');
+    }
+    if (dragCard && dragCard.active) {
+      raycaster.setFromCamera(pointerNDC, camera);
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.5);
+      const pt = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(plane, pt)) {
+        dragCard.ent.targetPos.set(
+          Math.max(-7.5, Math.min(7.5, pt.x)), 1.5,
+          Math.max(-5.6, Math.min(5.8, pt.z)));
+        dragCard.ent.targetRot.set(0.35, 0, 0);
+        dragCard.ent.selected = true;
+      }
+      return;
+    }
 
     if (isDraggingTable) {
       const dx = e.clientX - dragStart.x;
@@ -1606,10 +1645,39 @@ function bindCanvasEvents(container) {
       isDraggingTable = true; dragMoved = false;
       dragStart = { x: e.clientX, y: e.clientY };
       container.classList.add('dragging');
+      dragCard = null;
+      if (gameState && gameState.gameStarted && !stampModeToken) {
+        const ent = pickEntityAt(e.clientX, e.clientY);
+        if (ent && DRAGGABLE_ZONES.includes(ent.meta.zone)) {
+          dragCard = { ent, fromZone: ent.meta.zone, cardUid: ent.meta.card.uid,
+                       gateUid: ent.meta.gateUid || null,
+                       startX: e.clientX, startY: e.clientY, active: false };
+        }
+      }
     }
   });
 
   window.addEventListener('pointerup', (e) => {
+    if (dragCard && dragCard.active) {
+      const dc = dragCard; dragCard = null;
+      isDraggingTable = false;
+      container.classList.remove('dragging');
+      const zone = dropZoneAt(dc.ent.targetPos);
+      const from = dc.fromZone === 'gateCard' ? 'gateCard' : dc.fromZone;
+      if (!zone || zone === dc.fromZone || (zone === 'gate' && dc.fromZone === 'gateCard')) {
+        syncAll(); // snap back
+        return;
+      }
+      if (zone === 'bank' && getActivePlayer().bank.length >= 3) {
+        showToast('Bank full (max 3 cards)!', 'crimson');
+        syncAll();
+        return;
+      }
+      handleMoveCard(from, dc.cardUid, zone, { gateUid: dc.gateUid });
+      showToast(`Card → ${zone.toUpperCase()}`);
+      return;
+    }
+    dragCard = null;
     if (isDraggingTable) {
       isDraggingTable = false;
       container.classList.remove('dragging');
@@ -1987,6 +2055,126 @@ function handleAdvanceGate(gateUid) {
 // ============================================================================
 // 9. HUD, CONTEXT MENU, ABILITIES DRAWER & MODALS RENDERING
 // ============================================================================
+
+// ============================================================================
+// 8b. PHASE AUTOMATION (Phases 1, 2, 4) + Gate unlock checker
+// Enemy ability text lives only on card art (no data in code), so Phase 2 is
+// a guided sequencer: it highlights Boss first, then each Minion in order,
+// and the player reads/applies that card's Strong/Weak ability before
+// pressing the Auto button again. Phases 1 and 4 resolve fully.
+// ============================================================================
+let autoHighlightKey = null;
+let enemyQueue = null; // [{key, label}] remaining, or null when not running
+
+function gateUnlockMet(cardsOnGate, def, riverCards) {
+  const defs = cardsOnGate.map(c => SOUL_DEF_MAP[c.cardId]).filter(Boolean);
+  const vals = defs.map(d => d.value);
+  const suits = defs.map(d => d.suit);
+  const face = defs.filter(d => ['J', 'Q', 'K', 'A'].includes(d.rank)).length;
+  const pairs = (fn) => { for (let i = 0; i < defs.length; i++) for (let j = i + 1; j < defs.length; j++) if (fn(defs[i], defs[j])) return true; return false; };
+  switch (def.id) {
+    case 'G001': return pairs((a, b) => a.value + b.value > 12);
+    case 'G002': return pairs((a, b) => a.value + b.value < 10);
+    case 'G003': return ['hearts', 'diamonds', 'clubs', 'spades'].every(su => suits.includes(su));
+    case 'G004': return defs.some(d => d.alignment === 'infernal') && defs.some(d => d.alignment === 'radiant');
+    case 'G005': return suits.includes('diamonds') && suits.includes('spades');
+    case 'G006': return face >= 3;
+    case 'G007': return suits.filter(su => su === 'diamonds').length >= 2 || suits.filter(su => su === 'hearts').length >= 2;
+    case 'G008': return suits.filter(su => su === 'spades').length >= 2 || suits.filter(su => su === 'clubs').length >= 2;
+    case 'G009': return defs.filter(d => d.value < 7).length >= 3;
+    case 'G010': return pairs((a, b) => a.value > 7 && b.value > 7);
+    case 'G011': return defs.filter(d => d.alignment === 'infernal' && d.value > 7).length >= 2;
+    case 'G012': {
+      const riverVals = (riverCards || []).map(c => SOUL_DEF_MAP[c.cardId]?.value);
+      return vals.filter(v => riverVals.includes(v)).length >= 3;
+    }
+    default: return false;
+  }
+}
+
+function autoPhase1Deal() {
+  const need = Math.max(0, 6 - gameState.river.length);
+  if (need && !soulAvailable()) { showToast('Soul Deck + Discard empty — cannot deal!', 'crimson'); return; }
+  mutateState(`Auto Phase 1: dealt ${need} to River (6 total) → Enemy Phase`, (s) => {
+    s.river.push(...drawFromSoul(s, Math.max(0, 6 - s.river.length)));
+    s.phase = 'enemy';
+    return s;
+  }, 'deal');
+  showToast('Phase 1 done — River 6. Enemy Phase: press Auto to step through enemies.');
+}
+
+function autoPhase2Step() {
+  if (!enemyQueue) {
+    const gate = gameState.gateStack[getActiveGateIndex(gameState.gateStack)];
+    const def = GATE_DEF_MAP[gate.gateBossId];
+    enemyQueue = [];
+    if (gate.flippedToBoss) enemyQueue.push({ key: `gate_${gate.uid}`, label: `BOSS ${def.bossName}` });
+    gameState.activeMinions.forEach(en => enemyQueue.push({ key: `minion_${en.uid}`, label: MINION_DEF_MAP[en.minionId].name }));
+    if (!enemyQueue.length) {
+      enemyQueue = null; autoHighlightKey = null;
+      mutateState('Auto Phase 2: no enemies → Character Phase', s => { s.phase = 'character'; return s; }, 'select');
+      showToast('No enemies — Character Phase.');
+      return;
+    }
+  } else {
+    enemyQueue.shift(); // previous enemy resolved by player
+  }
+  if (!enemyQueue.length) {
+    enemyQueue = null; autoHighlightKey = null;
+    mutateState('Auto Phase 2: all enemies resolved → Character Phase', s => { s.phase = 'character'; return s; }, 'select');
+    showToast('Enemy Phase done — Character Phase. Drag cards to River / Bank / Gate.');
+    return;
+  }
+  const cur = enemyQueue[0];
+  autoHighlightKey = cur.key;
+  syncAll();
+  const ent = cardMeshes.get(cur.key);
+  if (ent) { updateHoverInspector(ent); lastInspectedKey = cur.key; }
+  showToast(`Enemy ${cur.label}: Strong ability if River meets its requirement, else Weak. Apply it, then press Auto again. (${enemyQueue.length} left)`);
+  updateStageGuide();
+}
+
+function autoPhase4Cleanup() {
+  const gate0 = gameState.gateStack[getActiveGateIndex(gameState.gateStack)];
+  const def0 = GATE_DEF_MAP[gate0.gateBossId];
+  const hauntDmg = gameState.activeMinions.reduce((n, en) => n + en.tokens.length, 0)
+    + (gate0.flippedToBoss ? gate0.tokens.length : 0);
+  const revealNeed = Math.max(0, def0.minionReq - gameState.activeMinions.length);
+  const unlocked = !gate0.flippedToBoss && gateUnlockMet(gate0.cardsOnGate, def0, gameState.river);
+  mutateState(`Auto Phase 4: haunt ${hauntDmg} dmg, revealed ${revealNeed} minion(s)${unlocked ? ', Gate unlocked → BOSS' : ''} → Turn ${gameState.turnNumber + 1}`, (s) => {
+    // Haunt: 1 damage per token on each enemy at Cleanup (tokens stay on)
+    s.activeMinions.forEach(en => { en.damage += en.tokens.length; });
+    const g = s.gateStack[getActiveGateIndex(s.gateStack)];
+    if (g.flippedToBoss) g.damage += g.tokens.length;
+    // Reveal minions to meet requirement
+    const def = GATE_DEF_MAP[g.gateBossId];
+    while (s.activeMinions.length < def.minionReq && s.minionDeck.length) {
+      const mId = s.minionDeck.shift();
+      s.activeMinions.push({ uid: uid('en'), minionId: mId, damage: 0, tokens: [] });
+    }
+    // Gate unlock check → flip to Boss, gate cards to Discard
+    if (!g.flippedToBoss && gateUnlockMet(g.cardsOnGate, def, s.river)) {
+      s.discardPile = [...g.cardsOnGate.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
+      g.cardsOnGate = [];
+      g.flippedToBoss = true;
+    }
+    s.phase = 'deal';
+    s.turnNumber += 1;
+    if (s.playerCount === 2) s.activePlayerIndex = s.activePlayerIndex === 0 ? 1 : 0;
+    return s;
+  }, unlocked ? 'bossFlip' : 'deal');
+  enemyQueue = null; autoHighlightKey = null;
+  showToast(unlocked ? 'Gate unlocked — BOSS! New turn: press Auto to deal.' : `Cleanup done (haunt ${hauntDmg}, +${revealNeed} minion). New turn: press Auto to deal.`);
+}
+
+function handleAutoPhase() {
+  if (!gameState || !gameState.gameStarted) return;
+  if (gameState.phase === 'deal') autoPhase1Deal();
+  else if (gameState.phase === 'enemy') autoPhase2Step();
+  else if (gameState.phase === 'cleanup') autoPhase4Cleanup();
+  else showToast('Character Phase is yours — drag cards to River / Bank / Gate, then Resolve River.', 'sky');
+}
+
 function setStampMode(token) {
   if (token && gameState && (gameState.players[viewedPlayerIndex].tokens[token] || 0) <= 0) { showToast(`No ${TOKEN_META[token].label} tokens — gain one first (+ button)`, 'crimson'); token = null; }
   stampModeToken = token;
@@ -2119,10 +2307,10 @@ function openCardContextMenu(ent, x, y) {
 }
 
 const STAGE_GUIDE = {
-  deal:      { title: '1 · Deal Phase',      hint: () => gameState.river.length >= 6 ? 'River is full (6). Press Next (Space) → Enemy Phase.' : `Deal ${6 - gameState.river.length} more Soul Card(s) into the River — Deal 6 button, side panel.` },
-  enemy:     { title: '2 · Enemy Phase',     hint: () => 'Boss acts first, then Minions (Strong ability if River meets it, else Weak). Apply damage, then Next (Space).' },
+  deal:      { title: '1 · Deal Phase',      hint: () => gameState.river.length >= 6 ? 'River is full (6). Press Auto / Next → Enemy Phase.' : `Press Auto to deal ${6 - gameState.river.length} more into the River and start Enemy Phase.` },
+  enemy:     { title: '2 · Enemy Phase',     hint: () => enemyQueue && enemyQueue.length ? `Resolving: ${enemyQueue[0].label} (${enemyQueue.length} left). Read its card, apply Strong/Weak, press Auto.` : 'Press Auto: Boss first, then each Minion is highlighted in turn.' },
   character: { title: '3 · Character Phase', hint: () => { const h = getActivePlayer().hand.length; return h < 3 ? `Draw ${3 - h} more card(s) — Draw 3 button (D).` : 'Play 1 to River, 1 for Action, 1 to Gate/Bank. Select River cards, activate 1 Ability, then Resolve River.'; } },
-  cleanup:   { title: '4 · Cleanup Phase',   hint: () => 'Reveal Minions to meet the Gate/Boss requirement. Gate unlocked? Flip it to Boss. Then Next (Space) for a new Turn.' },
+  cleanup:   { title: '4 · Cleanup Phase',   hint: () => 'Press Auto: haunt damage, reveal Minions to requirement, Gate unlock check + flip, new Turn.' },
 };
 function updateStageGuide() {
   const g = STAGE_GUIDE[gameState.phase] || STAGE_GUIDE.deal;
@@ -2130,6 +2318,16 @@ function updateStageGuide() {
   const h = document.getElementById('stage-guide-hint');
   if (t) t.textContent = g.title;
   if (h) h.textContent = g.hint();
+  const ab = document.getElementById('btn-auto-phase');
+  if (ab) {
+    const labels = {
+      deal: '⚙ Auto: Deal to 6 → Enemy',
+      enemy: enemyQueue && enemyQueue.length ? `⚙ Auto: ${enemyQueue[0].label} resolved → next` : '⚙ Auto: Resolve enemies in order',
+      character: 'Drag cards → River / Bank / Gate',
+      cleanup: '⚙ Auto: Cleanup → new Turn',
+    };
+    ab.textContent = labels[gameState.phase] || '⚙ Auto';
+  }
 }
 
 function syncHUD() {
@@ -2387,8 +2585,8 @@ function updateHoverInspector(ent) {
     return;
   }
   body.innerHTML = `
-    <div class="flex gap-2.5">
-      <img src="${d.img}" alt="${d.title}" class="w-20 rounded-lg border border-amber-400/40 shadow-lg self-start" />
+    <div class="${ent.meta && (ent.meta.zone === 'minion' || ent.meta.zone === 'gate') ? 'flex flex-col gap-2' : 'flex gap-2.5'}">
+      <img src="${d.img}" alt="${d.title}" class="${ent.meta && (ent.meta.zone === 'minion' || ent.meta.zone === 'gate') ? 'w-full' : 'w-20'} rounded-lg border border-amber-400/40 shadow-lg self-start" />
       <div class="flex-1 min-w-0">
         <div class="text-xs font-bold text-amber-200 leading-snug">${d.title}</div>
         <div class="text-[11px] text-amber-100/85 leading-snug mt-1">${d.desc}</div>
@@ -2653,8 +2851,9 @@ function bindUI() {
   // Phase Stepper
   const PHASES = ['deal', 'enemy', 'character', 'cleanup'];
   document.querySelectorAll('.phase-pill').forEach(b => {
-    b.onclick = () => mutateState(`Phase → ${b.dataset.phase.toUpperCase()}`, s => { s.phase = b.dataset.phase; return s; }, 'select');
+    b.onclick = () => { enemyQueue = null; autoHighlightKey = null; mutateState(`Phase → ${b.dataset.phase.toUpperCase()}`, s => { s.phase = b.dataset.phase; return s; }, 'select'); };
   });
+  document.getElementById('btn-auto-phase').onclick = handleAutoPhase;
   document.getElementById('btn-next-phase').onclick = () => {
     const idx = PHASES.indexOf(gameState.phase);
     if (idx < 3) {
