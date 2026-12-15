@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Drawing Dead 3D — Tabletop Arena</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -146,6 +146,79 @@
       to { opacity: 1; transform: translate(-50%, 0); }
     }
     .toast-anim { animation: toastIn 0.2s ease-out forwards; }
+
+    /* ===== iPhone landscape A案 (merged proposal 2026-12-15) =====
+       Pure table + 40px status bar, no rails, no explanation boxes,
+       tap card -> right detail sheet. Scoped to small landscape only;
+       iMac >=1280px right column and desktop layout are untouched. */
+    .ip-only { display: none !important; }
+    @media (orientation: landscape) and (max-height: 500px) {
+      .ip-only { display: flex !important; }
+      /* 40px status bar: Turn/Gate, HP, READY, tokens, Undo (center-left),
+         phase dots, menu, Next at the far right end. */
+      #hud-topbar {
+        top: 0; left: 0; right: 0; height: 40px; min-height: 40px;
+        flex-wrap: nowrap; gap: 6px; border-radius: 0; border-left: 0; border-right: 0; border-top: 0;
+        padding: 0 max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+      }
+      #hud-topbar > div:first-child { order: 1; flex-shrink: 0; }
+      #hud-topbar > div:first-child > div:first-child,
+      #hud-topbar > div:first-child > div:nth-child(2) { display: none; }
+      #hud-turn-badge { font-size: 11px; white-space: nowrap; }
+      #ip-chips { order: 2; align-items: center; gap: 5px; flex-shrink: 0; }
+      #hud-util { order: 3; margin-left: 10px; flex-shrink: 0; }
+      #hud-stepper { order: 4; margin-left: auto; flex-shrink: 0; background: transparent; border: 0; padding: 0; }
+      .ip-chip {
+        display: flex; min-width: 44px; height: 32px; padding: 0 8px; border-radius: 9px;
+        align-items: center; justify-content: center; gap: 3px;
+        font-size: 12px; font-weight: 700; white-space: nowrap;
+      }
+      #btn-undo { width: 44px; height: 36px; display: flex; align-items: center; justify-content: center; }
+      #btn-camera, #btn-abilities-toggle, #btn-piles, #btn-rules, #btn-log, #btn-mute, #btn-menu { display: none; }
+      .phase-pill { width: 10px; height: 10px; padding: 0; border-radius: 99px; font-size: 0; background: rgba(245,239,230,.25); }
+      .phase-pill.active { background: #f4cc7b; }
+      #ip-menu-btn { width: 44px; height: 36px; align-items: center; justify-content: center; font-size: 17px; }
+      #btn-next-phase { min-width: 64px; height: 36px; justify-content: center; font-size: 13px; padding: 0 12px; }
+      /* Explanation boxes deleted on small landscape (TAM direction) */
+      #stage-guide, #river-resolve-box, #panel-char, #panel-bank, #panel-inspector { display: none !important; }
+      #action-body { display: none; }
+      #panel-action { bottom: 6px; width: min(540px, 94vw); padding: 8px 10px; }
+      #action-choices button { min-height: 40px; font-size: 12px; }
+      #stamp-banner, #revealed-bar { top: 46px; font-size: 11px; padding: 5px 10px; }
+      #toast-wrap { top: 46px; }
+      /* River-band end narrow zones: pile count chips (left), Bank mini (right) */
+      #ip-piles, #ip-bank {
+        position: fixed; top: 52%; transform: translateY(-50%); z-index: 15;
+        width: 54px; flex-direction: column; gap: 4px;
+      }
+      #ip-piles { left: max(3px, env(safe-area-inset-left)); }
+      #ip-bank { right: max(3px, env(safe-area-inset-right)); }
+      .ip-pile-chip, .ip-bank-slot {
+        display: flex; min-height: 40px; border-radius: 9px; flex-direction: column;
+        align-items: center; justify-content: center; font-size: 11px; font-weight: 700; line-height: 1.15;
+      }
+      .ip-bank-slot.empty { opacity: .45; border-style: dashed; }
+      /* Tap details / context actions: right sheet, never bottom (hand) */
+      #context-menu, #ip-sheet, #abilities-drawer {
+        left: auto !important; right: 0 !important; top: 40px !important; bottom: 0 !important;
+        width: min(300px, 82vw); max-width: 82vw; min-width: 0; max-height: none;
+        border-radius: 14px 0 0 14px; overflow-y: auto; z-index: 35;
+        background: linear-gradient(160deg, rgba(24,15,19,.94), rgba(12,8,11,.96));
+      }
+      #context-menu button, #ip-sheet button { min-height: 42px; font-size: 12px; }
+      #ctx-detail img { width: 100%; border-radius: 10px; border: 1px solid rgba(244,204,123,.45); }
+      #ip-sheet { flex-direction: column; gap: 8px; padding: 12px; }
+      #ip-sheet.hidden { display: none !important; }
+      #abilities-drawer { transform: translateX(115%); }
+      /* Modals become right sheets too; setup fits landscape height */
+      #generic-modal { justify-content: flex-end; padding: 0; }
+      #generic-modal > div { width: min(340px, 86vw); max-width: 86vw; height: 100%; max-height: 100dvh; border-radius: 14px 0 0 14px; }
+      #setup-modal { padding: 0; }
+      #setup-modal > div { max-height: 100dvh; height: 100%; border-radius: 0; padding: 12px 16px; }
+      #setup-char-grid { grid-template-columns: repeat(4, minmax(0,1fr)) !important; }
+      .world-badge { font-size: 10px !important; max-width: 150px; padding: 2px 6px !important; }
+    }
+
   </style>
 </head>
 <body>
@@ -170,19 +243,27 @@
         </div>
       </div>
 
+      <!-- iPhone landscape status chips (HP / READY / tokens) -->
+      <div id="ip-chips" class="ip-only">
+        <button id="ip-hp" class="ip-chip btn-dark" title="Character">♥ –</button>
+        <button id="ip-ready" class="ip-chip btn-dark" title="Ready skills">✨ 0</button>
+        <button id="ip-tokens" class="ip-chip btn-dark" title="Tokens">● 0</button>
+      </div>
+
       <!-- 4-Phase Stepper -->
-      <div class="flex items-center gap-1 bg-black/45 p-1 rounded-lg border border-amber-500/20">
+      <div id="hud-stepper" class="flex items-center gap-1 bg-black/45 p-1 rounded-lg border border-amber-500/20">
         <button data-phase="deal" class="phase-pill text-[11px] px-2 py-1 rounded-md text-amber-100/70 hover:text-white">1. Deal</button>
         <button data-phase="enemy" class="phase-pill text-[11px] px-2 py-1 rounded-md text-amber-100/70 hover:text-white">2. Enemy</button>
         <button data-phase="character" class="phase-pill text-[11px] px-2 py-1 rounded-md text-amber-100/70 hover:text-white">3. Char</button>
         <button data-phase="cleanup" class="phase-pill text-[11px] px-2 py-1 rounded-md text-amber-100/70 hover:text-white">4. Cleanup</button>
+        <button id="ip-menu-btn" class="ip-only btn-dark rounded-lg" title="Menu">☰</button>
         <button id="btn-next-phase" class="btn-gold text-[11px] px-2.5 py-1 rounded-md ml-1 flex items-center gap-1" title="Advance Phase / Turn">
           Next <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
         </button>
       </div>
 
       <!-- Utility Buttons -->
-      <div class="flex items-center gap-1.5">
+      <div id="hud-util" class="flex items-center gap-1.5">
         <div id="player-switch-wrap" class="hidden items-center gap-1 mr-1">
           <button id="btn-p1" class="btn-dark text-[11px] px-2 py-1 rounded-md font-semibold">P1</button>
           <button id="btn-p2" class="btn-dark text-[11px] px-2 py-1 rounded-md font-semibold">P2</button>
@@ -315,6 +396,23 @@
         <button id="btn-close-abilities" class="btn-dark p-1 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <div id="abilities-content" class="flex-1 overflow-y-auto scrollbar-thin pr-1 flex flex-col gap-2.5"></div>
+    </div>
+
+    <!-- iPhone landscape: pile count chips (River band left end) -->
+    <div id="ip-piles" class="ip-only hud-interactive">
+      <button class="ip-pile-chip btn-dark" data-ip-pile="soul">Soul<br/><span id="ip-count-soul">–</span></button>
+      <button class="ip-pile-chip btn-dark" data-ip-pile="discard">Disc<br/><span id="ip-count-discard">–</span></button>
+      <button class="ip-pile-chip btn-dark" data-ip-pile="lost">Lost<br/><span id="ip-count-lost">–</span></button>
+    </div>
+    <!-- iPhone landscape: Bank mini 3 slots, always visible (River band right end) -->
+    <div id="ip-bank" class="ip-only hud-interactive"></div>
+    <!-- iPhone landscape: right detail / menu sheet -->
+    <div id="ip-sheet" class="ip-only hud-interactive hidden glass-dark">
+      <div class="flex items-center justify-between gap-2">
+        <div id="ip-sheet-title" class="text-sm font-bold text-amber-200">Details</div>
+        <button id="ip-sheet-close" class="btn-dark px-3 rounded-lg">✕</button>
+      </div>
+      <div id="ip-sheet-body" class="text-xs text-amber-100/90 leading-relaxed flex flex-col gap-2"></div>
     </div>
 
     <!-- Hover Inspector (right column, >=1280px): details of hovered card/entity -->
@@ -821,7 +919,13 @@ let hoveredEntity = null;
 let cameraPreset = 0; // 0: Duel, 1: Tactical Top, 2: Cinematic Low
 let camYawOffset = 0, camPitchOffset = 0;
 let isDraggingTable = false, dragStart = { x: 0, y: 0 }, dragMoved = false;
+// iPhone landscape A案: small landscape gets a fixed camera framing and a
+// pure-table layout (see CSS). Logic is unchanged; iMac layout untouched.
+const ipMQ = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
+let ipMode = ipMQ.matches;
+function ipLayoutFactor() { return Math.min(1.15, Math.max(1, window.innerWidth / 700)); }
 
+const IP_CAM = { name: 'iPhone', pos: new THREE.Vector3(0, 11, 8.6), look: new THREE.Vector3(0, 0, -0.2) };
 const CAM_PRESETS = [
   { name: 'Duel',      pos: new THREE.Vector3(0, 12.2, 11.4), look: new THREE.Vector3(0, 0.2, 0.6) },
   { name: 'Tactical',  pos: new THREE.Vector3(0, 16.5, 4.2),  look: new THREE.Vector3(0, 0, -0.4) },
@@ -1181,6 +1285,10 @@ function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  const was = ipMode;
+  ipMode = ipMQ.matches;
+  if (was !== ipMode) { closeIPSheet(); closeContextMenu(); }
+  if (gameState && gameState.gameStarted) syncAll();
 }
 
 // ============================================================================
@@ -1194,6 +1302,7 @@ function sync3DScene() {
   const gateDef = GATE_DEF_MAP[activeGate.gateBossId];
   const player = getActivePlayer();
   const charDef = CHAR_DEF_MAP[player.characterId];
+  const ipF = ipLayoutFactor(); // iPhone landscape scale factor (1 at 667w, ~1.15 at 844w)
 
   // --- A. Update Deck Stack Heights & Top Art ---
   const setStack = (id, count, topCardId = null) => {
@@ -1216,7 +1325,13 @@ function sync3DScene() {
   setStack('minion', gameState.minionDeck.length);
   setStack('discard', gameState.discardPile.length, gameState.discardPile[0]?.cardId);
   setStack('lost', gameState.lostPile.length, gameState.lostPile[0]?.cardId);
+  Object.values(deckMeshes).forEach(d => { d.group.visible = !ipMode; });
 
+  // iPhone landscape enemy row: Gate first, then Minions, one row on top.
+  const ipEnemyX = (idx) => {
+    const total = 1 + gameState.activeMinions.length;
+    return (idx - (total - 1) / 2) * 2.78 * ipF;
+  };
   // --- B. Gate / Boss 3D Card (Double-Sided! Flip animates rotation.z) ---
   {
     const key = `gate_${activeGate.uid}`;
@@ -1237,10 +1352,11 @@ function sync3DScene() {
       ent.backMat.map = getCardTexture(gateDef.bossImage, gateDef.bossName, `HP ${gateDef.bossHp}`, '#ef4444');
       ent.backMat.needsUpdate = true;
     }
-    ent.targetPos.set(4.85, activeGate.flippedToBoss ? 0.72 : 0.55, -4.85);
+    ent.targetPos.set(ipMode ? ipEnemyX(0) : 4.85, activeGate.flippedToBoss ? 0.72 : 0.55, ipMode ? -4.55 : -4.85);
     // Flip 180 deg around Z to show Boss side (+tilt toward camera)
     ent.targetRot.set(activeGate.flippedToBoss ? -0.26 : 0.26, 0, activeGate.flippedToBoss ? Math.PI : 0);
     ent.targetScale = 1.8;
+    if (ipMode) ent.targetScale = 1.02 * ipF;
     ent.selected = activeGate.flippedToBoss || (typeof autoHighlightKey !== 'undefined' && autoHighlightKey === key);
     ent.glowMat.color.setHex(activeGate.flippedToBoss ? 0xef4444 : 0xf5b94e);
     ent.meta = { zone: 'gate', gate: activeGate, def: gateDef };
@@ -1254,9 +1370,9 @@ function sync3DScene() {
     const def = SOUL_DEF_MAP[card.cardId];
     let ent = cardMeshes.get(key);
     if (!ent) ent = createCardEntity(key, def.image, SOUL_BACK_URL, `${def.rank}${SUIT_MAP[def.suit].sym}`, def.suit, SUIT_MAP[def.suit].color, 0.72);
-    ent.targetPos.set(2.15 + (i % 3) * 0.55, 0.25 + i * 0.08, -2.75 + Math.floor(i / 3) * 0.45);
+    ent.targetPos.set(ipMode ? ipEnemyX(0) + (i % 3 - 1) * 0.52 * ipF : 2.15 + (i % 3) * 0.55, 0.25 + i * 0.08, ipMode ? -3.05 + Math.floor(i / 3) * 0.4 : -2.75 + Math.floor(i / 3) * 0.45);
     ent.targetRot.set(0.12, -0.1 + i * 0.08, 0);
-    ent.targetScale = 0.72;
+    ent.targetScale = ipMode ? 0.42 * ipF : 0.72;
     ent.selected = false;
     ent.meta = { zone: 'gateCard', card, gateUid: activeGate.uid, def };
     updateCardTokens3D(ent, []);
@@ -1273,12 +1389,12 @@ function sync3DScene() {
       ent = createCardEntity(key, def.image, MINION_BACK_URL, def.name, `${def.type} · ${getMinionMaxHp(enemy)}HP`, '#e11d48', 1.85, true);
       ent.group.position.set(-6.4, 1.5, -5.0); // Fly from Minion Deck
     }
-    const mScale = mCount <= 2 ? 1.85 : mCount === 3 ? 1.42 : 1.15;
+    const mScale = ipMode ? (mCount <= 3 ? 0.95 : 0.82) * ipF : (mCount <= 2 ? 1.85 : mCount === 3 ? 1.42 : 1.15);
     const cardW = CARD_H * mScale;
     const spacing = mCount <= 1 ? 0 : Math.min(4.70, Math.max(cardW + 0.18, 9.2 / mCount));
     const xCenter = mCount <= 2 ? -2.3 : mCount === 3 ? -2.85 : -3.35;
-    const x = xCenter + (i - (mCount - 1) / 2) * spacing;
-    ent.targetPos.set(x, 0.55, mCount >= 3 ? -3.95 : -4.15);
+    const x = ipMode ? ipEnemyX(i + 1) : xCenter + (i - (mCount - 1) / 2) * spacing;
+    ent.targetPos.set(x, 0.55, ipMode ? -4.55 : mCount >= 3 ? -3.95 : -4.15);
     ent.targetRot.set(0.38, 0, 0);
     ent.targetScale = mScale;
     ent.selected = (typeof autoHighlightKey !== 'undefined' && autoHighlightKey === key);
@@ -1295,14 +1411,14 @@ function sync3DScene() {
     const def = SOUL_DEF_MAP[card.cardId];
     let ent = cardMeshes.get(key);
     if (!ent) ent = createCardEntity(key, def.image, SOUL_BACK_URL, `${def.rank}${SUIT_MAP[def.suit].sym}`, def.suit, SUIT_MAP[def.suit].color, 1.02);
-    const spacing = Math.min(2.02, 11.4 / Math.max(1, rCount));
+    const spacing = ipMode ? 2.68 * ipF : Math.min(2.02, 11.4 / Math.max(1, rCount));
     const offset = i - (rCount - 1) / 2;
     const x = offset * spacing;
-    const arcZ = -0.35 + Math.abs(offset) * 0.08;
+    const arcZ = (ipMode ? -0.55 : -0.35) + Math.abs(offset) * 0.08;
     const liftY = card.selected ? 0.58 : 0.12;
     ent.targetPos.set(x, liftY, arcZ);
     ent.targetRot.set(card.selected ? 0.22 : 0.06, -offset * 0.025, 0);
-    ent.targetScale = card.selected ? 1.09 : 1.02;
+    ent.targetScale = ipMode ? (card.selected ? 1.52 : 1.46) * ipF : (card.selected ? 1.09 : 1.02);
     ent.selected = !!card.selected;
     ent.glowMat.color.setHex(0xf6c453);
     ent.meta = { zone: 'river', card, def };
@@ -1318,9 +1434,9 @@ function sync3DScene() {
     let ent = cardMeshes.get(key);
     if (!ent) ent = createCardEntity(key, def.image, SOUL_BACK_URL, `${def.rank}${SUIT_MAP[def.suit].sym}`, def.suit, '#38bdf8', 1.05);
     const offset = i - (revCount - 1) / 2;
-    ent.targetPos.set(offset * 2.1, 3.1, 1.6);
+    ent.targetPos.set(offset * (ipMode ? 2.6 * ipF : 2.1), ipMode ? 2.6 : 3.1, ipMode ? 1.3 : 1.6);
     ent.targetRot.set(0.58, -offset * 0.08, 0);
-    ent.targetScale = 1.08;
+    ent.targetScale = ipMode ? 1.2 * ipF : 1.08;
     ent.selected = true;
     ent.glowMat.color.setHex(0x38bdf8);
     ent.meta = { zone: 'revealed', card, def };
@@ -1340,6 +1456,7 @@ function sync3DScene() {
     ent.targetPos.set(-5.7, 0.55, 4.2);
     ent.targetRot.set(isInf ? -0.45 : 0.45, 0.24, isInf ? Math.PI : 0);
     ent.targetScale = 0.96;
+    ent.group.visible = !ipMode;
     ent.selected = false;
     ent.glowMat.color.setHex(isInf ? 0xef4444 : 0xf5b94e);
     ent.meta = { zone: 'character', player, def: charDef };
@@ -1355,13 +1472,13 @@ function sync3DScene() {
     let ent = cardMeshes.get(key);
     if (!ent) ent = createCardEntity(key, def.image, SOUL_BACK_URL, `${def.rank}${SUIT_MAP[def.suit].sym}`, def.suit, SUIT_MAP[def.suit].color, 1.0);
     const offset = i - (hCount - 1) / 2;
-    const spacing = Math.min(1.65, 7.6 / Math.max(1, hCount));
+    const spacing = ipMode ? 2.55 * ipF : Math.min(1.65, 7.6 / Math.max(1, hCount));
     const x = offset * spacing;
-    const z = 4.55 + Math.abs(offset) * Math.abs(offset) * 0.10;
-    const y = 1.05 + i * 0.03;
+    const z = (ipMode ? 3.75 : 4.55) + Math.abs(offset) * Math.abs(offset) * 0.10;
+    const y = (ipMode ? 0.95 : 1.05) + i * 0.03;
     ent.targetPos.set(x, y, z);
     ent.targetRot.set(0.62, -offset * 0.06, -offset * 0.065);
-    ent.targetScale = 1.02;
+    ent.targetScale = ipMode ? 1.62 * ipF : 1.02; // hand > enemy card size on iPhone
     ent.selected = false;
     ent.glowMat.color.setHex(0x60a5fa);
     ent.meta = { zone: 'hand', card, def };
@@ -1378,6 +1495,7 @@ function sync3DScene() {
     ent.targetPos.set(4.8 + i * 1.18, 0.25 + i * 0.03, 4.15);
     ent.targetRot.set(0.24, -0.14, 0);
     ent.targetScale = 0.82;
+    ent.group.visible = !ipMode;
     ent.selected = false;
     ent.glowMat.color.setHex(0x22c55e);
     ent.meta = { zone: 'bank', card, def };
@@ -1394,8 +1512,11 @@ function sync3DScene() {
 
   // Rebuild raycast list
   interactables.length = 0;
-  for (const ent of cardMeshes.values()) interactables.push(ent.mesh);
-  for (const d of Object.values(deckMeshes)) interactables.push(d.mesh);
+  for (const ent of cardMeshes.values()) {
+    if (ipMode && (ent.meta.zone === 'character' || ent.meta.zone === 'bank')) continue;
+    interactables.push(ent.mesh);
+  }
+  if (!ipMode) for (const d of Object.values(deckMeshes)) interactables.push(d.mesh);
 }
 
 // ============================================================================
@@ -1440,18 +1561,20 @@ function updateWorldBadges() {
     if (m.zone === 'minion') {
       const maxHp = getMinionMaxHp(m.enemy);
       const remHp = Math.max(0, maxHp - m.enemy.damage);
+      const verdict = ipMode ? enemyVerdict(m.enemy.minionId, riverEffectiveCards(gameState), gameState).kind : null;
+      const vColor = verdict === 'strong' ? '#ef4444' : verdict === 'weak' ? '#facc15' : '#9ca3af';
       const pct = Math.round((remHp / maxHp) * 100);
-      const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.55, ent.group.position.z + 2.0));
+      const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.55, ent.group.position.z + (ipMode ? 1.35 : 2.0)));
       if (p.visible) {
         const haunt = m.enemy.tokens.length ? `<span class="ml-1 text-purple-300">👻${m.enemy.tokens.length}</span>` : '';
-        html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/85 border border-rose-500/50 text-[13px] font-bold text-white shadow" style="left:${p.x}px;top:${p.y}px">
-          <span class="text-rose-300">${m.def.name}</span> <span class="ml-1">${remHp}/${maxHp}♥</span>${haunt}
+        html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/85 border text-[13px] font-bold text-white shadow" style="left:${p.x}px;top:${p.y}px;border-color:${ipMode ? vColor : 'rgba(244,63,94,.5)'}${ipMode ? `;box-shadow:0 0 0 2px ${vColor}` : ''}">
+          <span class="text-rose-300">${m.def.name}</span> <span class="ml-1">${remHp}/${maxHp}♥</span>${haunt}${ipMode ? ` <span style="color:${vColor}">${verdict.toUpperCase()}</span>` : ''}
           <div class="w-full h-1 bg-rose-950 rounded mt-0.5 overflow-hidden"><div class="h-full bg-rose-500" style="width:${pct}%"></div></div>
         </div>`;
       }
     } else if (m.zone === 'gate') {
       const g = m.gate, d = m.def;
-      const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.7, ent.group.position.z + 1.85));
+      const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.7, ent.group.position.z + (ipMode ? 1.3 : 1.85)));
       if (p.visible) {
         if (g.flippedToBoss) {
           const remHp = Math.max(0, d.bossHp - g.damage);
@@ -1464,7 +1587,7 @@ function updateWorldBadges() {
         } else {
           html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/90 border border-amber-400/60 text-[12px] font-bold text-amber-100 shadow-lg max-w-[230px] whitespace-normal text-center" style="left:${p.x}px;top:${p.y}px">
             <div class="text-amber-300">GATE LV.${d.level} · ${d.gateName}</div>
-            <div class="text-[11px] text-amber-100/80 font-normal mt-0.5">${d.unlockRequirement}</div>
+            ${ipMode ? `<div class="text-[11px] text-amber-100/80 font-normal mt-0.5">⛩ ${g.cardsOnGate.length} · Req ${d.minionReq}M</div>` : `<div class="text-[11px] text-amber-100/80 font-normal mt-0.5">${d.unlockRequirement}</div>`}
           </div>`;
         }
       }
@@ -1488,17 +1611,17 @@ function animate() {
   const t = clock.getElapsedTime();
 
   // Camera smooth lerp + Balatro subtle parallax
-  const preset = CAM_PRESETS[cameraPreset];
-  const targetCamX = preset.pos.x + mouseNorm.x * 0.65 + camYawOffset * 5.0;
-  const targetCamY = preset.pos.y + camPitchOffset * 3.5;
-  const targetCamZ = preset.pos.z - mouseNorm.y * 0.35;
+  const preset = ipMode ? IP_CAM : CAM_PRESETS[cameraPreset]; // fixed camera on iPhone landscape
+  const targetCamX = preset.pos.x + (ipMode ? 0 : mouseNorm.x * 0.65 + camYawOffset * 5.0);
+  const targetCamY = preset.pos.y + (ipMode ? 0 : camPitchOffset * 3.5);
+  const targetCamZ = preset.pos.z - (ipMode ? 0 : mouseNorm.y * 0.35);
   camera.position.x += (targetCamX - camera.position.x) * 0.08;
   camera.position.y += (targetCamY - camera.position.y) * 0.08;
   camera.position.z += (targetCamZ - camera.position.z) * 0.08;
   camera.lookAt(preset.look);
 
   // Raycast hover
-  if (gameState && gameState.gameStarted && !isDraggingTable) {
+  if (gameState && gameState.gameStarted && !isDraggingTable && !ipMode) {
     raycaster.setFromCamera(pointerNDC, camera);
     const hits = raycaster.intersectObjects(interactables, false);
     const hitObj = hits.length ? hits[0].object : null;
@@ -1518,7 +1641,7 @@ function animate() {
 
   // Animate every 3D card smoothly (Balatro hover lift + spring lerp + idle float)
   for (const ent of cardMeshes.values()) {
-    const isHov = hoveredEntity === ent;
+    const isHov = !ipMode && hoveredEntity === ent;
     const hoverLift = isHov ? (ent.meta.zone === 'hand' ? 0.85 : 0.42) : 0;
     const hoverZ = isHov && ent.meta.zone === 'hand' ? -0.45 : 0;
     const hoverScale = isHov ? ent.targetScale * (ent.meta.zone === 'hand' ? 1.18 : (ent.meta.zone === 'gate' || ent.meta.zone === 'minion') ? 1.12 : 1.07) : ent.targetScale;
@@ -1600,6 +1723,13 @@ function pickEntityAt(clientX, clientY) {
   return k ? cardMeshes.get(k) : null;
 }
 function dropZoneAt(pos) {
+  if (typeof ipMode !== 'undefined' && ipMode) {
+    if (pos.z < -2.6) return 'gate';            // enemy row (Gate)
+    if (pos.x > 6.0) return 'bank';             // Bank mini slots, right edge
+    if (pos.z >= -2.6 && pos.z <= 2.0) return 'river';
+    if (pos.z > 2.0) return 'hand';
+    return null;
+  }
   if (pos.x > 2.2 && pos.z < -2.0) return 'gate';
   if (pos.x > 3.2 && pos.z > 2.0) return 'bank';
   if (pos.z >= -2.0 && pos.z <= 2.2) return 'river';
@@ -1617,7 +1747,7 @@ function bindCanvasEvents(container) {
       dragCard.active = true;
       isDraggingTable = false;
       closeContextMenu();
-      showToast('手牌拖去 River（中央）/ Bank（右下）/ Gate（右上）');
+      showToast(ipMode ? '拖去 River（中央）/ Bank（右邊迷你格）/ Gate（上排）' : '手牌拖去 River（中央）/ Bank（右下）/ Gate（右上）');
     }
     if (dragCard && dragCard.active) {
       raycaster.setFromCamera(pointerNDC, camera);
@@ -1633,7 +1763,10 @@ function bindCanvasEvents(container) {
       return;
     }
 
-    if (isDraggingTable) {
+    if (isDraggingTable && ipMode) {
+      // Fixed camera: dragging the table does nothing; drag only moves cards.
+      if (Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) > 4) dragMoved = true;
+    } else if (isDraggingTable) {
       const dx = e.clientX - dragStart.x;
       const dy = e.clientY - dragStart.y;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMoved = true;
@@ -1702,7 +1835,7 @@ function handle3DClick(clientX, clientY, isRightClick) {
   if (!gameState || !gameState.gameStarted) return;
   raycaster.setFromCamera(pointerNDC, camera);
   const hits = raycaster.intersectObjects(interactables, false);
-  if (!hits.length) { closeContextMenu(); return; }
+  if (!hits.length) { closeContextMenu(); closeIPSheet(); return; }
 
   const hit = hits[0].object;
   if (hit.userData.deckId) {
@@ -3209,6 +3342,13 @@ function openCardContextMenu(ent, x, y) {
     addBtn('<span>Inspect Character Card</span><span>🔍</span>', 'btn-dark', () => { closeContextMenu(); openInspectModal(ent); });
   }
 
+  if (ipMode) { // tap = right detail sheet: big art + full text above actions
+    const d = describeEntity(ent);
+    const detail = document.createElement('div');
+    detail.id = 'ctx-detail';
+    detail.innerHTML = `<img src="${d.img}" alt="${d.title}"/><div class="text-[11px] text-amber-100/90 leading-snug mt-2">${d.desc}</div>`;
+    actEl.prepend(detail);
+  }
   menu.classList.remove('hidden');
   const rect = menu.getBoundingClientRect();
   const px = Math.min(window.innerWidth - rect.width - 12, Math.max(12, x + 12));
@@ -3519,6 +3659,108 @@ function renderRiverSkills() {
   el.innerHTML = `<div class="${ready.length ? 'text-emerald-300 font-semibold' : ''}">${charLine}</div><div>${enemyLine}</div>`;
 }
 
+
+// ---- iPhone landscape sheet + status chips + Bank mini (display only) ----
+function openIPSheet(title, bodyHtml, bindFn) {
+  document.getElementById('ip-sheet-title').textContent = title;
+  const body = document.getElementById('ip-sheet-body');
+  body.innerHTML = bodyHtml;
+  document.getElementById('ip-sheet').classList.remove('hidden');
+  if (bindFn) bindFn(body);
+}
+function closeIPSheet() {
+  const el = document.getElementById('ip-sheet');
+  if (el) el.classList.add('hidden');
+}
+function openIPMenuSheet() {
+  const items = [
+    ['✨ Abilities / READY skills', () => toggleAbilitiesDrawer(true)],
+    ['🃏 Piles (Soul/Discard/Lost)', () => openPileModal('discard')],
+    ['↩ Resolve River (Used→Disc · Rest→Lost)', () => document.getElementById('btn-resolve-river').click()],
+    ['📖 Rules & Keywords', () => openRulesModal()],
+    ['📜 Action Log', () => openLogModal()],
+    ['🔊 Sound on/off', () => document.getElementById('btn-mute').click()],
+    ['⚙ Setup / Save', () => document.getElementById('btn-menu').click()],
+  ];
+  openIPSheet('☰ Menu', items.map((it, i) => `<button data-ip-menu="${i}" class="btn-dark rounded-lg text-left px-3">${it[0]}</button>`).join(''),
+    body => body.querySelectorAll('[data-ip-menu]').forEach(b => b.onclick = () => { closeIPSheet(); items[Number(b.dataset.ipMenu)][1](); }));
+}
+function openIPTokenSheet() {
+  const player = getActivePlayer();
+  const rows = TOKEN_TYPES.map(tok => {
+    const meta = TOKEN_META[tok], cnt = player.tokens[tok] || 0;
+    return `<div class="flex items-center gap-2"><span class="flex-1" style="color:${meta.color}">${meta.sym} ${meta.label} × ${cnt}</span>
+      <button data-ip-tok-minus="${tok}" class="btn-dark rounded-lg px-3">−</button>
+      <button data-ip-tok-plus="${tok}" class="btn-dark rounded-lg px-3">+</button>
+      <button data-ip-tok-stamp="${tok}" class="btn-gold rounded-lg px-3" ${cnt ? '' : 'disabled style="opacity:.4"'}>Stamp</button></div>`;
+  }).join('');
+  openIPSheet('Tokens', rows, body => {
+    body.querySelectorAll('[data-ip-tok-stamp]').forEach(b => b.onclick = () => { closeIPSheet(); setStampMode(b.dataset.ipTokStamp); });
+    body.querySelectorAll('[data-ip-tok-plus]').forEach(b => b.onclick = () => { mutateState(null, s => { s.players[viewedPlayerIndex].tokens[b.dataset.ipTokPlus]++; return s; }, 'token'); openIPTokenSheet(); });
+    body.querySelectorAll('[data-ip-tok-minus]').forEach(b => b.onclick = () => { mutateState(null, s => { s.players[viewedPlayerIndex].tokens[b.dataset.ipTokMinus] = Math.max(0, s.players[viewedPlayerIndex].tokens[b.dataset.ipTokMinus] - 1); return s; }, 'deselect'); openIPTokenSheet(); });
+  });
+}
+function openIPCharSheet() {
+  const player = getActivePlayer();
+  const charDef = CHAR_DEF_MAP[player.characterId];
+  const isInf = player.side === 'infernal';
+  const remHp = Math.max(0, charDef.maxHp - player.damage);
+  openIPSheet(`${charDef.name} · ${remHp}/${charDef.maxHp} ♥`,
+    `<img src="${isInf ? charDef.infernalImage : charDef.radiantImage}" class="w-full rounded-xl border border-amber-400/40"/>
+     <div>${isInf ? charDef.infernalSpecialName : charDef.radiantSpecialName}: ${isInf ? charDef.infernalSpecialText : charDef.radiantSpecialText}</div>
+     <div class="flex gap-2">
+       <button data-ip-char="minus" class="btn-dark rounded-lg flex-1">−1 ♥</button>
+       <button data-ip-char="plus" class="btn-dark rounded-lg flex-1">+1 ♥</button>
+       <button data-ip-char="flip" class="btn-gold rounded-lg flex-1">Flip ${isInf ? 'Radiant' : 'Infernal'}</button>
+     </div>
+     <button data-ip-char="abilities" class="btn-dark rounded-lg">✨ Abilities & Upgrades</button>`,
+    body => body.querySelectorAll('[data-ip-char]').forEach(b => b.onclick = () => {
+      const k = b.dataset.ipChar;
+      if (k === 'minus') document.getElementById('btn-hp-minus').click();
+      else if (k === 'plus') document.getElementById('btn-hp-plus').click();
+      else if (k === 'flip') document.getElementById('btn-flip-char').click();
+      else { closeIPSheet(); toggleAbilitiesDrawer(true); return; }
+      openIPCharSheet();
+    }));
+}
+function renderIPStatus() {
+  if (!gameState) return;
+  const player = getActivePlayer();
+  const charDef = CHAR_DEF_MAP[player.characterId];
+  const remHp = Math.max(0, charDef.maxHp - player.damage);
+  const hpEl = document.getElementById('ip-hp');
+  if (hpEl) hpEl.textContent = `♥ ${remHp}/${charDef.maxHp}`;
+  const cards = riverEffectiveCards(gameState);
+  const readyCount = charDef.abilities.filter(ab => bestTierForAbility(ab, cards).ready).length;
+  const readyEl = document.getElementById('ip-ready');
+  if (readyEl) { readyEl.textContent = `✨ ${readyCount}`; readyEl.style.borderColor = readyCount ? 'rgba(52,211,153,.9)' : ''; }
+  const tokTotal = TOKEN_TYPES.reduce((a, t) => a + (player.tokens[t] || 0), 0);
+  const tokEl = document.getElementById('ip-tokens');
+  if (tokEl) tokEl.textContent = `● ${tokTotal}`;
+  const undoBtn = document.getElementById('btn-undo');
+  if (undoBtn) undoBtn.style.opacity = undoStack.length ? '1' : '.35';
+  const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n; };
+  setCount('ip-count-soul', gameState.soulDeck.length);
+  setCount('ip-count-discard', gameState.discardPile.length);
+  setCount('ip-count-lost', gameState.lostPile.length);
+  // Bank mini: 3 slots always visible; tap a card for its sheet/actions.
+  const bankEl = document.getElementById('ip-bank');
+  if (bankEl) {
+    bankEl.innerHTML = [0, 1, 2].map(i => {
+      const c = player.bank[i];
+      if (!c) return `<button class="ip-bank-slot empty btn-dark" data-ip-bank="${i}">Bank<br/>—</button>`;
+      const d = SOUL_DEF_MAP[c.cardId];
+      return `<button class="ip-bank-slot btn-dark" data-ip-bank="${i}" style="color:${SUIT_MAP[d.suit].color}">${d.rank}${SUIT_MAP[d.suit].sym}<br/><span class="text-[9px] text-amber-100/70">BANK</span></button>`;
+    }).join('');
+    bankEl.querySelectorAll('[data-ip-bank]').forEach(b => b.onclick = () => {
+      const c = player.bank[Number(b.dataset.ipBank)];
+      if (!c) { openIPSheet('Bank', `<div>Bank ${player.bank.length}/3. Drag a hand card to the right edge, or use its menu, to bank it (max 3, Rules p.10).</div>`); return; }
+      const ent = cardMeshes.get(`card_${c.uid}`);
+      if (ent) openCardContextMenu(ent, window.innerWidth - 320, 80);
+    });
+  }
+}
+
 function syncHUD() {
   if (!gameState) return;
   const activeGateIdx = getActiveGateIndex(gameState.gateStack);
@@ -3600,6 +3842,7 @@ function syncHUD() {
   });
 
   renderAbilitiesDrawer();
+  renderIPStatus();
 }
 
 // ---- Phase 4: River poker detection for skill highlighting (pure, testable) ----
@@ -4072,12 +4315,16 @@ function describeEntity(ent) {
   if (m.zone === 'gate') {
     img = m.gate.flippedToBoss ? m.def.bossImage : m.def.gateImage;
     title = m.gate.flippedToBoss ? `BOSS: ${m.def.bossName}` : `GATE LV.${m.def.level}: ${m.def.gateName}`;
-    desc = m.gate.flippedToBoss ? `Boss HP: ${Math.max(0, m.def.bossHp - m.gate.damage)} / ${m.def.bossHp} · Minion Req: ${m.def.minionReq}` : `Unlock Requirement: ${m.def.unlockRequirement} · Minion Req: ${m.def.minionReq}`;
+    const bab = ENEMY_ABILITIES[m.def.bossId];
+    desc = m.gate.flippedToBoss
+      ? `Boss HP: ${Math.max(0, m.def.bossHp - m.gate.damage)} / ${m.def.bossHp} · Minion Req: ${m.def.minionReq}` + (bab ? `<br/>Passive: ${bab.passive}<br/>Weak [${bab.weakReq}]: ${bab.weakText}<br/>Strong [${bab.strongReq}]: ${bab.strongText}` : '')
+      : `Unlock Requirement: ${m.def.unlockRequirement} · Minion Req: ${m.def.minionReq}`;
   } else if (m.zone === 'minion') {
     const maxHp = getMinionMaxHp(m.enemy);
     img = m.def.image;
     title = `${m.def.name} (${m.def.type})`;
-    desc = `HP: ${Math.max(0, maxHp - m.enemy.damage)} / ${maxHp} · Haunt Tokens: ${m.enemy.tokens.length}`;
+    const mab = ENEMY_ABILITIES[m.enemy.minionId];
+    desc = `HP: ${Math.max(0, maxHp - m.enemy.damage)} / ${maxHp} · Haunt Tokens: ${m.enemy.tokens.length}` + (mab ? `<br/>Passive: ${mab.passive}<br/>Weak [${mab.weakReq}]: ${mab.weakText}<br/>Strong [${mab.strongReq}]: ${mab.strongText}` : '');
   } else if (m.zone === 'character') {
     img = m.player.side === 'infernal' ? m.def.infernalImage : m.def.radiantImage;
     title = `${m.def.name} — ${m.player.side === 'infernal' ? m.def.infernalTitle : m.def.radiantTitle}`;
@@ -4449,13 +4696,22 @@ function bindUI() {
     setStampMode(null);
   };
 
+  document.getElementById('ip-menu-btn').onclick = openIPMenuSheet;
+  document.getElementById('ip-sheet-close').onclick = closeIPSheet;
+  document.getElementById('ip-hp').onclick = openIPCharSheet;
+  document.getElementById('ip-ready').onclick = () => toggleAbilitiesDrawer(true);
+  document.getElementById('ip-tokens').onclick = openIPTokenSheet;
+  document.querySelectorAll('[data-ip-pile]').forEach(b => b.onclick = () => {
+    const id = b.dataset.ipPile;
+    openPileModal(id === 'soul' ? 'deck' : id);
+  });
   document.getElementById('btn-cancel-stamp').onclick = () => { cancelPendingStamps(); setStampMode(null); };
   document.getElementById('btn-close-action').onclick = closeActionPanel;
   document.getElementById('ctx-close').onclick = closeContextMenu;
   document.getElementById('modal-close').onclick = closeModal;
   document.getElementById('generic-modal').addEventListener('click', (e) => { if (e.target.id === 'generic-modal') closeModal(); });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { cancelPendingStamps(); setStampMode(null); closeContextMenu(); closeModal(); closeActionPanel(); return; }
+    if (e.key === 'Escape') { cancelPendingStamps(); setStampMode(null); closeContextMenu(); closeIPSheet(); closeModal(); closeActionPanel(); return; }
     // Shortcuts must not fire while a modal is open (Space/d/c/u/a/l/? would
     // otherwise act on the table behind the Inspector/Piles/Rules/Log/Setup).
     if (isAnyModalOpen()) return;
