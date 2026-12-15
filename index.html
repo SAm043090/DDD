@@ -36,7 +36,7 @@
        Below 1280px the original scattered HUD layout is unchanged. */
     @media (min-width: 1280px) {
       #hud-topbar { right: 342px; }
-      #stage-guide { left: calc((100vw - 332px) / 2); }
+      #center-top-stack { left: calc((100vw - 332px) / 2); }
       #toast-wrap { left: calc((100vw - 332px) / 2); }
       /* All side panels live in one scrollable right column (JS moves them
          into #right-column at >=1280px and restores them below it):
@@ -204,21 +204,31 @@
       </div>
     </div>
 
-    <!-- Stage Guidance (current phase + next action) -->
-    <div id="stage-guide" class="hud-interactive fixed top-[4.25rem] left-1/2 -translate-x-1/2 z-20 max-w-[92vw] px-4 py-2 rounded-xl glass-dark border border-amber-500/40 text-center pointer-events-none">
-      <div id="stage-guide-title" class="font-display text-sm font-bold tracking-wide text-amber-300">1 · Deal Phase</div>
-      <div id="stage-guide-hint" class="text-xs text-amber-100/90 mt-0.5">Deal 6 Soul Cards into the River (side panel), then press Next.</div>
-      <div id="river-skills" class="mt-1.5 text-[11px] leading-snug text-amber-100/90"></div>
-    </div>
+    <!-- Center Top Stack (Stage Guide + Stamp Banner + Revealed Tray — never overlap) -->
+    <div id="center-top-stack" class="fixed top-[4.25rem] left-1/2 -translate-x-1/2 z-20 max-w-[92vw] flex flex-col items-center gap-1.5 pointer-events-none">
+      <!-- Stage Guidance (current phase + next action) -->
+      <div id="stage-guide" class="w-full px-4 py-2 rounded-xl glass-dark border border-amber-500/40 text-center pointer-events-none">
+        <div id="stage-guide-title" class="font-display text-sm font-bold tracking-wide text-amber-300">1 · Deal Phase</div>
+        <div id="stage-guide-hint" class="text-xs text-amber-100/90 mt-0.5">Deal 6 Soul Cards into the River (side panel), then press Next.</div>
+        <div id="river-skills" class="mt-1.5 text-[11px] leading-snug text-amber-100/90"></div>
+      </div>
 
-    <!-- Token Stamp Mode Banner -->
-    <div id="stamp-banner" class="hud-interactive hidden fixed top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full glass-dark border-amber-400 gold-glow flex items-center gap-3 text-xs font-semibold text-amber-200">
-      <span id="stamp-banner-text">Click any 3D River card or Enemy to stamp token</span>
-      <button id="btn-cancel-stamp" class="px-2 py-0.5 rounded bg-rose-700/80 hover:bg-rose-600 text-white text-[11px]">Cancel</button>
+      <!-- Token Stamp Mode Banner -->
+      <div id="stamp-banner" class="hud-interactive hidden px-4 py-2 rounded-full glass-dark border-amber-400 gold-glow flex items-center gap-3 text-xs font-semibold text-amber-200">
+        <span id="stamp-banner-text">Click any 3D River card or Enemy to stamp token</span>
+        <button id="btn-cancel-stamp" class="px-2 py-0.5 rounded bg-rose-700/80 hover:bg-rose-600 text-white text-[11px]">Cancel</button>
+      </div>
+
+      <!-- Revealed Tray Floating Bar (when revealed cards exist) -->
+      <div id="revealed-bar" class="hud-interactive hidden glass-dark rounded-xl px-3 py-2 flex items-center gap-3 border-sky-400/50">
+        <span class="text-xs font-bold text-sky-300"><i data-lucide="eye" class="w-3.5 h-3.5 inline mr-1"></i>Revealed Tray (<span id="revealed-count">0</span>)</span>
+        <span class="text-[11px] text-amber-100/75 hidden sm:inline">Click any floating revealed card to place it</span>
+        <button id="btn-discard-revealed" class="btn-dark text-[11px] px-2.5 py-1 rounded-md text-rose-300">Discard Rest</button>
+      </div>
     </div>
 
       <!-- Compact River Resolve Box -->
-      <div id="river-resolve-box" class="hud-interactive fixed left-2 top-16 w-36 glass-dark rounded-xl p-2 flex flex-col gap-1.5 hidden">
+      <div id="river-resolve-box" class="hud-interactive fixed left-2 top-24 sm:top-[4.5rem] w-36 glass-dark rounded-xl p-2 flex flex-col gap-1.5 hidden">
         <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center justify-between">
           <span>River</span>
           <span id="hud-river-sel" class="text-amber-200">0 Used</span>
@@ -228,13 +238,6 @@
         </button>
         <button id="btn-clear-sel" class="btn-dark text-[10px] py-1 rounded-md">Clear Selected</button>
       </div>
-
-    <!-- Revealed Tray Floating Bar (when revealed cards exist) -->
-    <div id="revealed-bar" class="hud-interactive hidden fixed top-16 left-1/2 -translate-x-1/2 glass-dark rounded-xl px-3 py-2 flex items-center gap-3 border-sky-400/50">
-      <span class="text-xs font-bold text-sky-300"><i data-lucide="eye" class="w-3.5 h-3.5 inline mr-1"></i>Revealed Tray (<span id="revealed-count">0</span>)</span>
-      <span class="text-[11px] text-amber-100/75 hidden sm:inline">Click any floating revealed card to place it</span>
-      <button id="btn-discard-revealed" class="btn-dark text-[11px] px-2.5 py-1 rounded-md text-rose-300">Discard Rest</button>
-    </div>
 
     <!-- Bottom-Left: Character HP & Token Stash -->
     <div id="panel-char" class="hud-interactive fixed bottom-2 left-2 glass-dark rounded-xl p-2.5 w-60 sm:w-64 flex flex-col gap-2">
@@ -708,6 +711,23 @@ function formatTime() {
   return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+function getMinionMaxHp(en) {
+  return (MINION_DEF_MAP[en?.minionId]?.hp || 0) + (en?.bonusHp || 0);
+}
+function isGameFinished(s = gameState) {
+  return !!(s && (s.gameOver || s.victory));
+}
+function clearTransientUI() {
+  pendingActionStamps = null;
+  pendingEnemyChoices = [];
+  if (typeof setStampMode === 'function') setStampMode(null);
+  if (typeof closeActionPanel === 'function') closeActionPanel();
+  if (typeof closeContextMenu === 'function') closeContextMenu();
+}
+function emptyTurnEffects() {
+  return { noBank: false, noRecycle: false, healReduction: 0, actionDmgReduction: 0, noActionHeal: false, minionDmgBonus: 0, minionDamagedThisTurn: false };
+}
+
 function createNewGame(opts) {
   const soulDeck = shuffle(ALL_SOUL_CARDS).map(c => ({ uid: uid('sc'), cardId: c.id, tokens: [], selected: false }));
   const minionDeck = shuffle(ALL_MINIONS.map(m => m.id));
@@ -735,9 +755,10 @@ function createNewGame(opts) {
   if (opts.playerCount === 2) players.push(makePlayer(1, opts.characters[1] || 'wren'));
 
   return {
-    version: 1, gameStarted: true,
+    version: 1, gameStarted: true, gameOver: false, victory: false,
     playerCount: opts.playerCount, difficulty: opts.difficulty, variants: opts.variants,
     turnNumber: 1, phase: 'deal', activePlayerIndex: 0, autoDone: {},
+    turnEffects: emptyTurnEffects(), lastRiverValues: null,
     players, soulDeck, discardPile: [], lostPile: [], river: [], revealedTray: [],
     minionDeck, minionDiscard: [], activeMinions, gateStack,
     logs: [{ id: uid('log'), time: formatTime(), text: `Table set (${opts.difficulty.toUpperCase()}, ${opts.playerCount}P). Gate 1: ${firstGate.gateName}.` }],
@@ -782,6 +803,7 @@ function mutateState(logText, updater, sfxName = null) {
 
 function handleUndo() {
   if (!undoStack.length) { showToast('Nothing to undo', 'crimson'); return; }
+  clearTransientUI();
   gameState = JSON.parse(undoStack.pop());
   saveToStorage();
   SFX.deselect();
@@ -1240,7 +1262,7 @@ function sync3DScene() {
     updateCardTokens3D(ent, []);
   });
 
-  // --- D. Active Minions (Far Center Row) ---
+  // --- D. Active Minions (Far Center Row — keep clear of Gate/Boss at x=4.85) ---
   const mCount = gameState.activeMinions.length;
   gameState.activeMinions.forEach((enemy, i) => {
     const key = `minion_${enemy.uid}`;
@@ -1248,13 +1270,15 @@ function sync3DScene() {
     const def = MINION_DEF_MAP[enemy.minionId];
     let ent = cardMeshes.get(key);
     if (!ent) {
-      ent = createCardEntity(key, def.image, MINION_BACK_URL, def.name, `${def.type} · ${def.hp}HP`, '#e11d48', 1.85, true);
+      ent = createCardEntity(key, def.image, MINION_BACK_URL, def.name, `${def.type} · ${getMinionMaxHp(enemy)}HP`, '#e11d48', 1.85, true);
       ent.group.position.set(-6.4, 1.5, -5.0); // Fly from Minion Deck
     }
-    const mScale = mCount <= 2 ? 1.85 : mCount === 3 ? 1.55 : 1.35;
-    const spacing = Math.min(4.65, 12.8 / Math.max(1, mCount));
-    const x = -2.1 + (i - (mCount - 1) / 2) * spacing;
-    ent.targetPos.set(x, 0.55, -4.15);
+    const mScale = mCount <= 2 ? 1.85 : mCount === 3 ? 1.42 : 1.15;
+    const cardW = CARD_H * mScale;
+    const spacing = mCount <= 1 ? 0 : Math.min(4.70, Math.max(cardW + 0.18, 9.2 / mCount));
+    const xCenter = mCount <= 2 ? -2.3 : mCount === 3 ? -2.85 : -3.35;
+    const x = xCenter + (i - (mCount - 1) / 2) * spacing;
+    ent.targetPos.set(x, 0.55, mCount >= 3 ? -3.95 : -4.15);
     ent.targetRot.set(0.38, 0, 0);
     ent.targetScale = mScale;
     ent.selected = (typeof autoHighlightKey !== 'undefined' && autoHighlightKey === key);
@@ -1414,13 +1438,14 @@ function updateWorldBadges() {
   for (const ent of cardMeshes.values()) {
     const m = ent.meta;
     if (m.zone === 'minion') {
-      const remHp = Math.max(0, m.def.hp - m.enemy.damage);
-      const pct = Math.round((remHp / m.def.hp) * 100);
+      const maxHp = getMinionMaxHp(m.enemy);
+      const remHp = Math.max(0, maxHp - m.enemy.damage);
+      const pct = Math.round((remHp / maxHp) * 100);
       const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.55, ent.group.position.z + 2.0));
       if (p.visible) {
         const haunt = m.enemy.tokens.length ? `<span class="ml-1 text-purple-300">👻${m.enemy.tokens.length}</span>` : '';
         html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/85 border border-rose-500/50 text-[13px] font-bold text-white shadow" style="left:${p.x}px;top:${p.y}px">
-          <span class="text-rose-300">${m.def.name}</span> <span class="ml-1">${remHp}/${m.def.hp}♥</span>${haunt}
+          <span class="text-rose-300">${m.def.name}</span> <span class="ml-1">${remHp}/${maxHp}♥</span>${haunt}
           <div class="w-full h-1 bg-rose-950 rounded mt-0.5 overflow-hidden"><div class="h-full bg-rose-500" style="width:${pct}%"></div></div>
         </div>`;
       }
@@ -1652,8 +1677,9 @@ function bindCanvasEvents(container) {
         syncAll();
         return;
       }
-      handleMoveCard(from, dc.cardUid, zone, { gateUid: dc.gateUid });
-      showToast(`Card → ${zone.toUpperCase()}`);
+      if (handleMoveCard(from, dc.cardUid, zone, { gateUid: dc.gateUid })) {
+        showToast(`Card → ${zone.toUpperCase()}`);
+      }
       return;
     }
     dragCard = null;
@@ -1693,11 +1719,17 @@ function handle3DClick(clientX, clientY, isRightClick) {
   if (!ent) return;
   const m = ent.meta;
 
+  if (!isRightClick && isGameFinished()) {
+    showToast(gameState.victory ? '🏆 此局已勝出！可按 Undo 或開新局。' : '💀 此局已落敗！可按 Undo 或開新局。', 'crimson');
+    return;
+  }
+
   // Token Stamp Mode!
   if (stampModeToken && !isRightClick) {
     if (m.zone === 'river') {
       const tok = stampModeToken;
-      handleApplyTokenToRiver(m.card.uid, tok, true);
+      const stamped = handleApplyTokenToRiver(m.card.uid, tok, true);
+      if (!stamped) return;
       spawnBurst(ent.group.position, 0xf6c453, 18);
       if (pendingActionStamps && pendingActionStamps.token === tok) {
         pendingActionStamps.remaining--;
@@ -1709,16 +1741,20 @@ function handle3DClick(clientX, clientY, isRightClick) {
       setStampMode(null);
       return;
     }
+    if (pendingActionStamps) {
+      showToast('Action 改值／改花只可以撳 River 卡（或按 Cancel 取消）。', 'crimson');
+      return;
+    }
     if (m.zone === 'minion') {
       handleAddMinionToken(m.enemy.uid, stampModeToken);
       spawnBurst(ent.group.position, 0xa855f7, 18);
-      pendingActionStamps = null; setStampMode(null);
+      setStampMode(null);
       return;
     }
     if (m.zone === 'gate') {
       handleAddBossToken(m.gate.uid, stampModeToken);
       spawnBurst(ent.group.position, 0xa855f7, 18);
-      pendingActionStamps = null; setStampMode(null);
+      setStampMode(null);
       return;
     }
     showToast('Click a River card, Minion, or Boss to stamp!', 'crimson');
@@ -1786,17 +1822,58 @@ function handleRevealSoulCards(n) {
   }, 'deal');
 }
 
+function sendToLost(s, rawCards, lines = null) {
+  const clean = (rawCards || []).map(c => ({ ...c, tokens: [], selected: false }));
+  if (!clean.length) return [];
+  s.lostPile = [...clean, ...s.lostPile];
+  // MI017 (Surgeon): When one or more SPADES are put into the lost pile, heal all other Enemies 1 ♥ (FAQ p.18: ignore if defeated).
+  if (clean.some(c => SOUL_DEF_MAP[c.cardId]?.suit === 'spades')) {
+    const livingSurgeons = s.activeMinions.filter(en => en.minionId === 'MI017' && en.damage < getMinionMaxHp(en));
+    if (livingSurgeons.length) {
+      const g = s.gateStack[getActiveGateIndex(s.gateStack)];
+      let healedAny = false;
+      livingSurgeons.forEach(surg => {
+        s.activeMinions.forEach(other => { if (other.uid !== surg.uid && other.damage > 0) { other.damage = Math.max(0, other.damage - 1); healedAny = true; } });
+        if (g && g.flippedToBoss && !g.defeated && g.damage > 0) { g.damage = Math.max(0, g.damage - 1); healedAny = true; }
+      });
+      if (healedAny && lines) lines.push('Passive SURGEON: SPADE 入 Lost Pile，其他敵人治療 1 ♥。');
+    }
+  }
+  return clean;
+}
+function onMinionDamaged(s, en, amount, lines) {
+  if (!en || amount <= 0) return;
+  if (!s.turnEffects) s.turnEffects = emptyTurnEffects();
+  s.turnEffects.minionDamagedThisTurn = true;
+  if (en.minionId === 'MI009') {
+    s.players.forEach(pl => { pl.damage += 1; });
+    if (lines) lines.push('Passive TYCOON: 每受傷害，每位 Character 受 1 💥。');
+  }
+}
+function drawMinionFromDeck(s, lines = null) {
+  if (!s.minionDeck.length) {
+    if (!s.minionDiscard.length) return null;
+    s.minionDeck = shuffle(s.minionDiscard);
+    s.minionDiscard = [];
+    if (lines) lines.push('Minion deck empty — shuffled Minion discard into a new deck.');
+  }
+  return s.minionDeck.shift() || null;
+}
+function snapshotRiverValues(s) {
+  if (s.river.length) s.lastRiverValues = s.river.map(c => getEffectiveValue(c));
+}
+
 function handleShredSoulCards(n = 1) {
   if (!soulAvailable()) { showToast('Soul Deck + Discard empty — only Lost Pile remains!', 'crimson'); return; }
   mutateState(`Shredded ${n} card(s) to Lost Pile`, (s) => {
-    const shredded = drawFromSoul(s, n).map(c => ({ ...c, tokens: [], selected: false }));
-    s.lostPile = [...shredded, ...s.lostPile];
+    sendToLost(s, drawFromSoul(s, n));
     return s;
   }, 'shred');
   spawnBurst(deckMeshes.lost.group.position, 0xf43f5e, 26);
 }
 
 function handleRecycleLost(n = 1) {
+  if (gameState.turnEffects?.noRecycle) { showToast('Keymaker Strong 生效中：今回合唔可以 Recycle（FAQ p.18）', 'crimson'); return; }
   if (!gameState.lostPile.length) { showToast('Lost Pile is empty', 'crimson'); return; }
   mutateState(`Recycled ${Math.min(n, gameState.lostPile.length)} card(s) from Lost → Discard`, (s) => {
     const shuf = shuffle(s.lostPile);
@@ -1839,11 +1916,12 @@ function handleResolveRiver() {
   const usedCount = gameState.river.filter(c => c.selected).length;
   const unusedCount = gameState.river.length - usedCount;
   mutateState(`Resolved River: ${usedCount} → Discard, ${unusedCount} → Lost`, (s) => {
+    snapshotRiverValues(s);
     const used = s.river.filter(c => c.selected).map(c => ({ ...c, tokens: [], selected: false }));
-    const unused = s.river.filter(c => !c.selected).map(c => ({ ...c, tokens: [], selected: false }));
+    const unused = s.river.filter(c => !c.selected);
     s.river = [];
     s.discardPile = [...used, ...s.discardPile];
-    s.lostPile = [...unused, ...s.lostPile];
+    sendToLost(s, unused);
     return s;
   }, unusedCount > 0 ? 'shred' : 'slam');
   if (usedCount) spawnBurst(deckMeshes.discard.group.position, 0x22c55e, 20);
@@ -1851,7 +1929,14 @@ function handleResolveRiver() {
   closeContextMenu();
 }
 
-const LEGAL_MOVES = { hand: ['river', 'gate', 'bank'], revealed: ['discard', 'bank', 'gate'], bank: ['discard'] };
+const LEGAL_MOVES = {
+  hand: ['river', 'gate', 'bank'],
+  revealed: ['discard', 'bank', 'gate'],
+  bank: ['discard'],
+  discard: ['hand', 'river', 'bank', 'gate'],
+  lost: ['hand', 'river', 'bank', 'gate', 'discard'],
+  deck: ['hand', 'river', 'bank', 'gate'],
+};
 function handMethodFor(toZone) { return toZone === 'river' ? 'river' : (toZone === 'gate' || toZone === 'bank') ? 'gateBank' : null; }
 function handMethodUsed(s, method) {
   const p = s.players[s.activePlayerIndex || 0];
@@ -1859,20 +1944,43 @@ function handMethodUsed(s, method) {
   return !!p.handUse[method];
 }
 function handleMoveCard(fromZone, cardUid, toZone, extra = {}) {
+  if (!gameState || isGameFinished()) {
+    showToast('此局已結束，請按 Undo 或開新局。', 'crimson');
+    closeContextMenu(); syncAll(); return false;
+  }
+  if ((fromZone === 'hand' || fromZone === 'bank') && gameState.playerCount === 2 && viewedPlayerIndex !== gameState.activePlayerIndex) {
+    showToast(`而家係 P${gameState.activePlayerIndex + 1} 嘅回合，請先切去 P${gameState.activePlayerIndex + 1}。`, 'crimson');
+    closeContextMenu(); syncAll(); return false;
+  }
+  if (fromZone === 'hand' && gameState.phase !== 'character') {
+    showToast('手牌只可以喺 Character Phase 打出／放 Gate／入 Bank（Rules p.9）。', 'crimson');
+    closeContextMenu(); syncAll(); return false;
+  }
+  if ((fromZone === 'hand' || fromZone === 'bank') && toZone === 'discard' && gameState.turnEffects?.noBank && fromZone === 'bank') {
+    showToast('Keymaker Weak 生效中：今回合唔可以用 Bank 卡。', 'crimson');
+    closeContextMenu(); syncAll(); return false;
+  }
   // TAM B7: the 3 drawn hand cards must each use a different method
   // (1 River, 1 Action, 1 Gate/Bank — Rules p.9). Enforced here so drag,
   // context menu and any other route share the same guard.
   if (fromZone === 'hand' && handMethodFor(toZone) && handMethodUsed(gameState, handMethodFor(toZone))) {
     showToast(`呢種用法今回合已用過（3 張手牌要各用唔同方法：River／Action／Gate・Bank）`, 'crimson');
-    closeContextMenu(); syncAll(); return;
+    closeContextMenu(); syncAll(); return false;
   }
   if (!(LEGAL_MOVES[fromZone] || []).includes(toZone)) {
     showToast(`唔合法移動 ${fromZone} → ${toZone}（Rules pp.9-10,16）`, 'crimson');
-    closeContextMenu(); syncAll(); return;
+    closeContextMenu(); syncAll(); return false;
   }
+  const destPlayerIdx = (fromZone === 'hand' || fromZone === 'bank') ? viewedPlayerIndex : (gameState.activePlayerIndex || 0);
+  if (toZone === 'bank' && (gameState.players[destPlayerIdx]?.bank.length || 0) >= 3) {
+    showToast('Bank full (max 3 cards)!', 'crimson');
+    closeContextMenu(); syncAll(); return false;
+  }
+  let movedOk = false;
   mutateState(`Moved card (${fromZone} → ${toZone})`, (s) => {
     let card = null;
     const p = s.players[viewedPlayerIndex];
+    const destP = s.players[(fromZone === 'hand' || fromZone === 'bank') ? viewedPlayerIndex : (s.activePlayerIndex || 0)];
     if (fromZone === 'hand') {
       const i = p.hand.findIndex(c => c.uid === cardUid);
       if (i > -1) [card] = p.hand.splice(i, 1);
@@ -1895,6 +2003,7 @@ function handleMoveCard(fromZone, cardUid, toZone, extra = {}) {
       if (i > -1) [card] = arr.splice(i, 1);
     }
     if (!card) return s;
+    movedOk = true;
     if (fromZone === 'hand' && handMethodFor(toZone)) {
       const ap = s.players[s.activePlayerIndex];
       if (!ap.handUse) ap.handUse = { river: false, action: false, gateBank: false };
@@ -1902,26 +2011,31 @@ function handleMoveCard(fromZone, cardUid, toZone, extra = {}) {
     }
     const clean = { ...card, tokens: toZone === 'river' ? card.tokens : [], selected: false };
     if (toZone === 'river') s.river.push(clean);
-    else if (toZone === 'hand') p.hand.push(clean);
-    else if (toZone === 'bank') {
-      if (p.bank.length >= 3) { showToast('Bank full (max 3 cards)!', 'crimson'); p.hand.push(clean); }
-      else p.bank.push(clean);
-    }
+    else if (toZone === 'hand') destP.hand.push(clean);
+    else if (toZone === 'bank') destP.bank.push(clean);
     else if (toZone === 'gate') {
       const g = s.gateStack[getActiveGateIndex(s.gateStack)];
       g.cardsOnGate.push(clean);
     }
     else if (toZone === 'discard') s.discardPile.unshift(clean);
-    else if (toZone === 'lost') s.lostPile.unshift(clean);
+    else if (toZone === 'lost') sendToLost(s, [clean]);
     else if (toZone === 'deckTop') s.soulDeck.unshift(clean);
     return s;
   }, toZone === 'lost' ? 'shred' : 'slam');
   closeContextMenu();
+  return movedOk;
 }
 
 // Bank swap (Rules p.10): during Character Phase, discard one hand card to
 // replace it with a Bank card. This is the ONLY way a Bank card enters hand.
 function handleBankSwap(handUid, bankUid) {
+  if (!gameState || isGameFinished()) { showToast('此局已結束，請按 Undo 或開新局。', 'crimson'); return; }
+  if (gameState.phase !== 'character') { showToast('Bank 交換只可以喺 Character Phase 做（Rules p.10）。', 'crimson'); closeContextMenu(); return; }
+  if (gameState.playerCount === 2 && viewedPlayerIndex !== gameState.activePlayerIndex) {
+    showToast(`而家係 P${gameState.activePlayerIndex + 1} 嘅回合，請先切去 P${gameState.activePlayerIndex + 1}。`, 'crimson');
+    closeContextMenu(); return;
+  }
+  if (gameState.turnEffects?.noBank) { showToast('Keymaker Weak 生效中：今回合唔可以用 Bank 卡。', 'crimson'); closeContextMenu(); return; }
   mutateState('Bank swap: discarded hand card, took Bank card', (s) => {
     const p = s.players[s.activePlayerIndex];
     const hi = p.hand.findIndex(c => c.uid === handUid);
@@ -1968,14 +2082,40 @@ function handleSwapRiverWithDeckTop(cardUid) {
 }
 
 function handleApplyTokenToRiver(cardUid, token, fromStash = true) {
-  if (fromStash && (gameState.players[viewedPlayerIndex].tokens[token] || 0) <= 0) { showToast(`No ${TOKEN_META[token].label} tokens left!`, 'crimson'); setStampMode(null); return; }
+  const isOffTurn = gameState.playerCount === 2 && viewedPlayerIndex !== gameState.activePlayerIndex;
+  const isCharity = !!(gameState.variants && gameState.variants.harrowingCharity);
+  if (fromStash && isOffTurn && !isCharity) {
+    showToast(`而家係 P${gameState.activePlayerIndex + 1} 回合（開 Harrowing Charity 變體先可以幫隊友加 token）。`, 'crimson');
+    setStampMode(null);
+    return false;
+  }
+  if (fromStash && (gameState.players[viewedPlayerIndex].tokens[token] || 0) <= 0) { showToast(`No ${TOKEN_META[token].label} tokens left!`, 'crimson'); setStampMode(null); return false; }
+  const passiveNotes = [];
   mutateState(`Stamped ${TOKEN_META[token].label} onto River card`, (s) => {
     const p = s.players[viewedPlayerIndex];
     if (fromStash && p.tokens[token] > 0) p.tokens[token]--;
     const c = s.river.find(x => x.uid === cardUid);
     if (c) c.tokens.push(token);
+    if (fromStash && s.playerCount === 2 && viewedPlayerIndex !== s.activePlayerIndex && s.variants?.harrowingCharity) {
+      p.damage += 1;
+      passiveNotes.push(`Harrowing Charity：${CHAR_DEF_MAP[p.characterId].name} 受 1 💥。`);
+    }
+    const isSuitTok = ['diamond', 'heart', 'club', 'spade'].includes(token);
+    const isPmTok = token === 'plus1' || token === 'minus1';
+    if (isSuitTok && s.activeMinions.some(en => en.minionId === 'MI001' && en.damage < getMinionMaxHp(en))) {
+      p.damage += 1;
+      passiveNotes.push(`Passive STAG：改花受 1 💥。`);
+    }
+    if (isPmTok && s.activeMinions.some(en => en.minionId === 'MI003' && en.damage < getMinionMaxHp(en))) {
+      const sh = sendToLost(s, drawFromSoul(s, 2), passiveNotes);
+      passiveNotes.push(`Passive WARDEN：用 ±1 token，SHRED ${sh.length}。`);
+    }
+    settleDefeats(s, passiveNotes);
     return s;
   }, 'token');
+  if (passiveNotes.length) showToast(passiveNotes.join(' '), 'crimson');
+  if (pendingEnemyChoices.length) processEnemyChoices();
+  return true;
 }
 
 function handleClearRiverCardTokens(cardUid) {
@@ -1988,20 +2128,32 @@ function handleClearRiverCardTokens(cardUid) {
 }
 
 function handleRevealMinion() {
-  if (!gameState.minionDeck.length) { showToast('Minion Deck is empty!', 'crimson'); return; }
+  if (isGameFinished()) return;
+  if (!gameState.minionDeck.length && !gameState.minionDiscard.length) { showToast('Minion Deck & Discard are empty!', 'crimson'); return; }
+  const lines = [];
   mutateState('Revealed a new Minion', (s) => {
-    const mId = s.minionDeck.shift();
-    if (mId) s.activeMinions.push({ uid: uid('en'), minionId: mId, damage: 0, tokens: [] });
+    const mId = drawMinionFromDeck(s, lines);
+    if (mId) {
+      const en = { uid: uid('en'), minionId: mId, damage: 0, tokens: [], entered: false };
+      s.activeMinions.push(en);
+      applyEnterPassive(s, en, lines);
+      settleDefeats(s, lines);
+    }
     return s;
   }, 'slam');
+  if (lines.length) showToast(lines.join(' '), 'sky');
 }
 
 function handleAdjustMinionDamage(enemyUid, delta) {
+  if (isGameFinished()) return;
   const ent = cardMeshes.get(`minion_${enemyUid}`);
   if (ent && delta > 0) { ent.shake = 1.0; spawnBurst(ent.group.position, 0xef4444, 22); }
   mutateState(delta > 0 ? `Dealt ${delta} dmg to Minion` : `Healed Minion ${-delta}`, (s) => {
     const en = s.activeMinions.find(x => x.uid === enemyUid);
-    if (en) en.damage = Math.max(0, en.damage + delta);
+    if (en) {
+      en.damage = Math.max(0, en.damage + delta);
+      if (delta > 0) onMinionDamaged(s, en, delta, []);
+    }
     settleDefeats(s, []);
     return s;
   }, delta > 0 ? 'damage' : 'heal');
@@ -2064,6 +2216,7 @@ function handleFlipActiveGate() {
 }
 
 function handleAdjustBossDamage(gateUid, delta) {
+  if (isGameFinished()) return;
   const ent = cardMeshes.get(`gate_${gateUid}`);
   if (ent && delta > 0) { ent.shake = 1.0; spawnBurst(ent.group.position, 0xef4444, 24); }
   mutateState(delta > 0 ? `Dealt ${delta} dmg to Boss` : `Healed Boss ${-delta}`, (s) => {
@@ -2091,12 +2244,22 @@ function handleAdvanceGate(gateUid) {
   if (ent) spawnBurst(ent.group.position, 0xf6c453, 45, 0.16);
   mutateState('Boss Defeated! Advanced to next Gate!', (s) => {
     const g = s.gateStack.find(x => x.uid === gateUid);
-    if (g) g.defeated = true;
+    if (g && !g.defeated) {
+      g.defeated = true;
+      s.players.forEach(pl => { pl.level = Math.min(3, (pl.level || 1) + 1); });
+      if (s.variants?.prettyPenance) {
+        s.players.forEach(pl => {
+          [1, 2, 3, 4].forEach(n => {
+            if ((pl.abilityPlusMinusTokens?.[n] || 0) > 0) pl.abilityPlusMinusTokens[n]--;
+          });
+        });
+      }
+      if (!s.gameOver && s.gateStack.every(x => x.defeated)) s.victory = true;
+    }
     return s;
   }, 'bossFlip');
   closeContextMenu();
-  const allDone = gameState.gateStack.every(g => g.defeated);
-  if (allDone) showToast('🏆 ALL 3 BOSSES DEFEATED — VICTORY!', 'gold');
+  if (gameState.victory) showToast('🏆 ALL 3 BOSSES DEFEATED — VICTORY!', 'gold');
 }
 
 // ============================================================================
@@ -2190,13 +2353,18 @@ function enemyRequirementMet(req, cards, shreddedSuit) {
   // PAIR / TWO PAIRS / THREE OF A KIND / STRAIGHT (n) / FLUSH (n) / STRAIGHT FLUSH (n)
   return requirementMet(r, cards);
 }
-function enemyVerdict(abilityId, cards, state) {
+function enemyVerdict(abilityId, cards, state, enemyRef = null) {
   const ab = ENEMY_ABILITIES[abilityId];
   if (!ab) return { kind: 'unknown', label: '?' };
   const strong = enemyRequirementMet(ab.strongReq, cards, state && state.shreddedSuit);
   if (strong === true) return { kind: 'strong', req: ab.strongReq, text: ab.strongText, fx: ab.strongFx };
   const weak = enemyRequirementMet(ab.weakReq, cards, state && state.shreddedSuit);
-  if (weak === true) return { kind: 'weak', req: ab.weakReq, text: ab.weakText, fx: ab.weakFx };
+  if (weak === true) {
+    if (abilityId === 'MI020' && enemyRef && enemyRef.croneWeakBlocked) {
+      return { kind: 'none', req: ab.strongReq + ' / ' + ab.weakReq, text: 'CRONE: skipped Weak ability this turn (used last turn).' };
+    }
+    return { kind: 'weak', req: ab.weakReq, text: ab.weakText, fx: ab.weakFx };
+  }
   if (strong === null || weak === null) return { kind: 'manual', req: ab.strongReq + ' / ' + ab.weakReq, text: 'Requirement cannot be judged from River alone — check card.' };
   return { kind: 'none', req: ab.strongReq + ' / ' + ab.weakReq, text: 'Neither Strong nor Weak requirement met — does nothing (Rules p.7).' };
 }
@@ -2210,7 +2378,7 @@ let autoHighlightKey = null;
 
 function gateUnlockMet(cardsOnGate, def, riverCards) {
   const defs = cardsOnGate.map(c => SOUL_DEF_MAP[c.cardId]).filter(Boolean);
-  const vals = defs.map(d => d.value);
+  const vals = cardsOnGate.map(c => getEffectiveValue(c));
   const suits = defs.map(d => d.suit);
   const face = defs.filter(d => ['J', 'Q', 'K', 'A'].includes(d.rank)).length;
   const pairs = (fn) => { for (let i = 0; i < defs.length; i++) for (let j = i + 1; j < defs.length; j++) if (fn(defs[i], defs[j])) return true; return false; };
@@ -2227,7 +2395,7 @@ function gateUnlockMet(cardsOnGate, def, riverCards) {
     case 'G010': return pairs((a, b) => a.value > 7 && b.value > 7);
     case 'G011': return defs.filter(d => d.alignment === 'infernal' && d.value > 7).length >= 2;
     case 'G012': {
-      const riverVals = (riverCards || []).map(c => SOUL_DEF_MAP[c.cardId]?.value);
+      const riverVals = (riverCards || []).map(c => c._effVal !== undefined ? c._effVal : getEffectiveValue(c));
       return vals.filter(v => riverVals.includes(v)).length >= 3;
     }
     default: return false;
@@ -2237,22 +2405,16 @@ function gateUnlockMet(cardsOnGate, def, riverCards) {
 // ---- Automatic phase flow (no Auto button): entering a phase resolves it.
 // Deal -> Enemy judgement happens automatically at game start / new turn;
 // entering Character auto-draws 3; entering Cleanup auto-resolves cleanup.
-function shredFromSoul(s, n) {
-  const cards = drawFromSoul(s, n).map(c => ({ ...c, tokens: [], selected: false }));
-  s.lostPile = [...cards, ...s.lostPile];
-  return cards;
+function shredFromSoul(s, n, lines = null) {
+  return sendToLost(s, drawFromSoul(s, n), lines);
 }
 function revealMinionsToReq(s, lines) {
   const g = s.gateStack[getActiveGateIndex(s.gateStack)];
   const def = GATE_DEF_MAP[g.gateBossId];
   let guard = 0;
   while (s.activeMinions.length < def.minionReq && guard++ < 30) {
-    if (!s.minionDeck.length) {
-      if (!s.minionDiscard.length) break;
-      s.minionDeck = shuffle(s.minionDiscard); s.minionDiscard = []; // FAQ p.18
-      lines.push('Minion deck empty — shuffled Minion discard into a new deck.');
-    }
-    const mId = s.minionDeck.shift();
+    const mId = drawMinionFromDeck(s, lines);
+    if (!mId) break;
     const en = { uid: uid('en'), minionId: mId, damage: 0, tokens: [], entered: false };
     s.activeMinions.push(en);
     lines.push(`Revealed Minion ${MINION_DEF_MAP[mId].name} (Minion Req ${def.minionReq}).`);
@@ -2262,11 +2424,10 @@ function revealMinionsToReq(s, lines) {
 function applyEnterPassive(s, en, lines) {
   if (en.entered) return; en.entered = true;
   const name = MINION_DEF_MAP[en.minionId].name;
-  const active = s.players[s.activePlayerIndex];
   switch (en.minionId) {
-    case 'MI007': { // Ghoul: top of minion deck into play
-      if (s.minionDeck.length) {
-        const mId = s.minionDeck.shift();
+    case 'MI007': { // Ghoul: top of minion deck into play (reshuffle discard if empty)
+      const mId = drawMinionFromDeck(s, lines);
+      if (mId) {
         const extra = { uid: uid('en'), minionId: mId, damage: 0, tokens: [], entered: false };
         s.activeMinions.push(extra);
         lines.push(`Passive ${name}: put ${MINION_DEF_MAP[mId].name} into play.`);
@@ -2274,12 +2435,15 @@ function applyEnterPassive(s, en, lines) {
       } break; }
     case 'MI010': s.players.forEach(pl => { const t = TOKEN_TYPES.find(x => pl.tokens[x] > 0); if (t) pl.tokens[t]--; });
       lines.push(`Passive ${name}: each player discards a token.`); break;
-    case 'MI012': if (s.minionDeck.length) { const d = s.minionDeck.shift(); s.minionDiscard.unshift(d); lines.push(`Passive ${name}: discarded top Minion (${MINION_DEF_MAP[d].name}).`); } break;
+    case 'MI012': {
+      const d = drawMinionFromDeck(s, lines);
+      if (d) { s.minionDiscard.unshift(d); lines.push(`Passive ${name}: discarded top Minion (${MINION_DEF_MAP[d].name}).`); }
+      break; }
     case 'MI013': s.players.forEach(pl => { const cd = CHAR_DEF_MAP[pl.characterId]; if ((cd.maxHp - pl.damage) < cd.maxHp / 2) pl.damage += 1; });
       lines.push(`Passive ${name}: 1 💥 to each Character below half ♥.`); break;
     case 'MI014': s.players.forEach(pl => pl.damage += 1);
       lines.push(`Passive ${name}: 1 💥 to each Character.`); break;
-    case 'MI015': { const sh = shredFromSoul(s, 1);
+    case 'MI015': { const sh = shredFromSoul(s, 1, lines);
       if (sh.length && ['J','Q','K','A'].includes(SOUL_DEF_MAP[sh[0].cardId].rank)) en.bonusHp = (en.bonusHp || 0) + 2;
       lines.push(`Passive ${name}: SHRED 1${en.bonusHp ? ' (face card — +2 ♥)' : ''}.`); break; }
     case 'MI016': { const g = s.gateStack[getActiveGateIndex(s.gateStack)];
@@ -2292,67 +2456,91 @@ function applyEnterPassive(s, en, lines) {
     default: break;
   }
 }
-function applyEnemyFx(s, fx, self, lines, label) {
-  // self: {type:'minion'|'boss', ref, hp}
+function applyEnemyFx(s, fx, self, lines, label, deferred = null) {
+  // self: {type:'minion'|'boss', id, ref, hp}
   const active = s.players[s.activePlayerIndex];
   const river = riverEffectiveCards(s);
-  const dmgActive = n => { if (n > 0) { active.damage += n; lines.push(`${label}: active Character takes ${n} 💥.`); } };
-  const dmgEach = n => { if (n > 0) { s.players.forEach(pl => pl.damage += n); lines.push(`${label}: each Character takes ${n} 💥.`); } };
+  const bossBonus = (self.type === 'boss' && self.id === 'BB004') ? s.activeMinions.length : 0;
+  const minionBonus = (self.type === 'minion') ? (s.turnEffects?.minionDmgBonus || 0) : 0;
+  const dmgBonus = bossBonus + minionBonus;
+  let bonusUsed = false;
+  const withBonus = n => {
+    if (n > 0 && dmgBonus > 0 && !bonusUsed) { bonusUsed = true; return n + dmgBonus; }
+    return n;
+  };
+  const dmgActive = n => { const total = withBonus(n); if (total > 0) { active.damage += total; lines.push(`${label}: active Character takes ${total} 💥${total > n ? ` (incl. +${total - n} bonus)` : ''}.`); } };
+  const dmgEach = n => { const total = withBonus(n); if (total > 0) { s.players.forEach(pl => pl.damage += total); lines.push(`${label}: each Character takes ${total} 💥${total > n ? ` (incl. +${total - n} bonus)` : ''}.`); } };
   if (fx.dmgActive) dmgActive(fx.dmgActive);
   if (fx.dmgEach) dmgEach(fx.dmgEach);
   if (fx.dmgOthers) s.players.forEach((pl, i) => { if (i !== s.activePlayerIndex) pl.damage += fx.dmgOthers; });
   if (fx.dmgActivePerSuit) dmgActive(river.filter(c => c.suit === fx.dmgActivePerSuit).length);
-  if (fx.selfDmg) { self.ref.damage += fx.selfDmg; lines.push(`${label}: takes ${fx.selfDmg} 💥 itself.`); }
+  if (fx.selfDmg) {
+    self.ref.damage += fx.selfDmg;
+    lines.push(`${label}: takes ${fx.selfDmg} 💥 itself.`);
+    if (self.type === 'minion') onMinionDamaged(s, self.ref, fx.selfDmg, lines);
+  }
   if (fx.healSelf) { self.ref.damage = Math.max(0, self.ref.damage - fx.healSelf); lines.push(`${label}: heals ${fx.healSelf} ♥.`); }
-  if (fx.shred) { const sh = shredFromSoul(s, fx.shred); lines.push(`${label}: SHRED ${sh.length}.`); }
+  if (fx.shred) { const sh = shredFromSoul(s, fx.shred, lines); lines.push(`${label}: SHRED ${sh.length}.`); }
   if (fx.discardBank && active.bank.length) { const c = active.bank.pop(); s.discardPile.unshift({ ...c, tokens: [], selected: false }); lines.push(`${label}: discarded 1 BANK card.`); }
-  if (fx.shredActiveBank && active.bank.length) { const n = active.bank.length; s.lostPile = [...active.bank.map(c => ({ ...c, tokens: [], selected: false })), ...s.lostPile]; active.bank = []; lines.push(`${label}: SHRED ${n} BANK card(s).`); }
-  if (fx.shredAllBanks) s.players.forEach(pl => { s.lostPile = [...pl.bank.map(c => ({ ...c, tokens: [], selected: false })), ...s.lostPile]; pl.bank = []; });
-  if (fx.shredBankedInfernal) s.players.forEach(pl => { const inf = pl.bank.filter(c => SOUL_DEF_MAP[c.cardId].alignment === 'infernal'); pl.bank = pl.bank.filter(c => SOUL_DEF_MAP[c.cardId].alignment !== 'infernal'); s.lostPile = [...inf.map(c => ({ ...c, tokens: [], selected: false })), ...s.lostPile]; });
+  if (fx.shredActiveBank && active.bank.length) { const n = active.bank.length; sendToLost(s, active.bank, lines); active.bank = []; lines.push(`${label}: SHRED ${n} BANK card(s).`); }
+  if (fx.shredAllBanks) s.players.forEach(pl => { sendToLost(s, pl.bank, lines); pl.bank = []; });
+  if (fx.shredBankedInfernal) s.players.forEach(pl => { const inf = pl.bank.filter(c => SOUL_DEF_MAP[c.cardId].alignment === 'infernal'); pl.bank = pl.bank.filter(c => SOUL_DEF_MAP[c.cardId].alignment !== 'infernal'); sendToLost(s, inf, lines); });
   if (fx.discardAllTokens) s.players.forEach(pl => TOKEN_TYPES.forEach(t => pl.tokens[t] = 0));
-  if (fx.shredGateCard) { const g = s.gateStack[getActiveGateIndex(s.gateStack)]; if (g.cardsOnGate.length) { const c = g.cardsOnGate.pop(); s.lostPile.unshift({ ...c, tokens: [], selected: false }); lines.push(`${label}: SHRED 1 Gate card.`); } }
+  if (fx.shredGateCard) { const g = s.gateStack[getActiveGateIndex(s.gateStack)]; if (g.cardsOnGate.length) { const c = g.cardsOnGate.pop(); sendToLost(s, [c], lines); lines.push(`${label}: SHRED 1 Gate card.`); } }
   if (fx.healAllEnemies) { s.activeMinions.forEach(en => en.damage = Math.max(0, en.damage - fx.healAllEnemies)); const g = s.gateStack[getActiveGateIndex(s.gateStack)]; if (g.flippedToBoss) g.damage = Math.max(0, g.damage - fx.healAllEnemies); lines.push(`${label}: all Enemies heal ${fx.healAllEnemies} ♥.`); }
   if (fx.healAllMinions) s.activeMinions.forEach(en => en.damage = Math.max(0, en.damage - fx.healAllMinions));
-  if (fx.dmgAllMinions) s.activeMinions.forEach(en => en.damage += fx.dmgAllMinions);
-  if (fx.revealMinion && s.minionDeck.length) { const mId = s.minionDeck.shift(); const en = { uid: uid('en'), minionId: mId, damage: 0, tokens: [], entered: false }; s.activeMinions.push(en); lines.push(`${label}: ${MINION_DEF_MAP[mId].name} enters play.`); applyEnterPassive(s, en, lines); }
+  if (fx.dmgAllMinions) s.activeMinions.forEach(en => { en.damage += fx.dmgAllMinions; onMinionDamaged(s, en, fx.dmgAllMinions, lines); });
+  if (fx.revealMinion) { const mId = drawMinionFromDeck(s, lines); if (mId) { const en = { uid: uid('en'), minionId: mId, damage: 0, tokens: [], entered: false }; s.activeMinions.push(en); lines.push(`${label}: ${MINION_DEF_MAP[mId].name} enters play.`); applyEnterPassive(s, en, lines); } }
   if (fx.returnToMinionDeck2nd && self.type === 'minion') { const i = s.activeMinions.findIndex(x => x.uid === self.ref.uid); if (i > -1) { s.activeMinions.splice(i, 1); s.minionDeck.splice(Math.min(1, s.minionDeck.length), 0, self.ref.minionId); lines.push(`${label}: returns to Minion deck 2nd from top.`); } }
   if (fx.dmgEachRemainingHp) { const rem = Math.max(0, self.hp - self.ref.damage); dmgEach(rem); }
-  if (fx.selfDmgRemainingHp) self.ref.damage = self.hp;
-  if (fx.shredTopRadiantDmg) { const sh = shredFromSoul(s, 1); if (sh.length) { const d = SOUL_DEF_MAP[sh[0].cardId]; lines.push(`${label}: SHRED top card (${d.rank} ${d.suit}).`); if (d.alignment === 'radiant') dmgActive(fx.shredTopRadiantDmg); } }
+  if (fx.selfDmgRemainingHp) { const rem = Math.max(0, self.hp - self.ref.damage); self.ref.damage = self.hp; if (self.type === 'minion' && rem > 0) onMinionDamaged(s, self.ref, rem, lines); }
+  if (fx.shredTopRadiantDmg) { const sh = shredFromSoul(s, 1, lines); if (sh.length) { const d = SOUL_DEF_MAP[sh[0].cardId]; lines.push(`${label}: SHRED top card (${d.rank} ${d.suit}).`); if (d.alignment === 'radiant') dmgActive(fx.shredTopRadiantDmg); } }
   if (fx.cherubStrong) { const hearts = river.filter(c => c.suit === 'hearts').length, dias = river.filter(c => c.suit === 'diamonds').length;
     if (dias >= 4) dmgActive(3); if (hearts >= 4) { self.ref.damage = Math.max(0, self.ref.damage - 3); lines.push(`${label}: heals 3 ♥ (HEARTS).`); } }
   if (fx.tycoonStrong) dmgActive(1 + Math.ceil(self.ref.damage / 2));
-  if (fx.ospreyStrong) { dmgActive(2); const cd = CHAR_DEF_MAP[active.characterId]; if ((cd.maxHp - active.damage) > cd.maxHp / 2) { shredFromSoul(s, 3); lines.push(`${label}: SHRED 3 (above half ♥).`); } }
-  if (fx.dusterWeak) { const rem = self.hp - self.ref.damage; const n = rem >= 5 ? 2 : 1; shredFromSoul(s, n); lines.push(`${label}: SHRED ${n}.`); }
+  if (fx.ospreyStrong) { dmgActive(2); const cd = CHAR_DEF_MAP[active.characterId]; if ((cd.maxHp - active.damage) > cd.maxHp / 2) { shredFromSoul(s, 3, lines); lines.push(`${label}: SHRED 3 (above half ♥).`); } }
+  if (fx.dusterWeak) { const rem = self.hp - self.ref.damage; const n = rem >= 5 ? 2 : 1; shredFromSoul(s, n, lines); lines.push(`${label}: SHRED ${n}.`); }
   if (fx.dusterStrong) { const rem = self.hp - self.ref.damage; dmgEach(rem <= 3 ? 4 : 2); }
   if (fx.gatekeeperWeak) dmgActive(active.side === 'infernal' ? 2 : 1);
   if (fx.surgeonWeak) { const undamaged = s.activeMinions.filter(en => en.damage === 0).length + ((() => { const g = s.gateStack[getActiveGateIndex(s.gateStack)]; return g.flippedToBoss && g.damage === 0 ? 1 : 0; })()); dmgActive(undamaged); }
-  if (fx.shredPerEnemy) { const n = 2 * (s.activeMinions.length + (s.gateStack[getActiveGateIndex(s.gateStack)].flippedToBoss ? 1 : 0)); shredFromSoul(s, n); lines.push(`${label}: SHRED ${n}.`); }
+  if (fx.shredPerEnemy) { const n = 2 * (s.activeMinions.length + (s.gateStack[getActiveGateIndex(s.gateStack)].flippedToBoss ? 1 : 0)); shredFromSoul(s, n, lines); lines.push(`${label}: SHRED ${n}.`); }
   if (fx.trackerWeak) dmgActive(river.filter(c => c.suit === 'hearts').length >= 3 ? 2 : 1);
-  if (fx.mikaWeak) { const counts = {}; river.forEach(c => counts[c.suit] = (counts[c.suit] || 0) + 1); const n = Math.max(0, ...Object.values(counts)); dmgActive(n); shredFromSoul(s, n); lines.push(`${label}: most common suit ${n} — SHRED ${n}.`); }
-  if (fx.shredHighestRiver && s.river.length) { let bi = 0; s.river.forEach((c, i) => { if (getEffectiveValue(c) > getEffectiveValue(s.river[bi])) bi = i; }); const [c] = s.river.splice(bi, 1); s.lostPile.unshift({ ...c, tokens: [], selected: false }); lines.push(`${label}: SHRED highest River card (not replaced).`); }
-  if (fx.arbiterWeak) { let evens = 0, guard = 0; while (evens < 2 && guard++ < 60) { const sh = shredFromSoul(s, 1); if (!sh.length) break; if (SOUL_DEF_MAP[sh[0].cardId].value % 2 === 0) evens++; } lines.push(`${label}: SHRED until 2 even cards revealed.`); }
-  if (fx.kaliStrong) { const cd = CHAR_DEF_MAP[active.characterId]; dmgActive(Math.ceil(active.damage / 2)); }
+  if (fx.mikaWeak) { const counts = {}; river.forEach(c => counts[c.suit] = (counts[c.suit] || 0) + 1); const n = Math.max(0, ...Object.values(counts)); dmgActive(n); shredFromSoul(s, n, lines); lines.push(`${label}: most common suit ${n} — SHRED ${n}.`); }
+  if (fx.shredHighestRiver) {
+    if (deferred) deferred.push(() => {
+      if (!s.river.length) return;
+      let bi = 0; s.river.forEach((c, i) => { if (getEffectiveValue(c) > getEffectiveValue(s.river[bi])) bi = i; });
+      const [c] = s.river.splice(bi, 1); sendToLost(s, [c], lines);
+      lines.push(`${label}: End of Enemy Phase — SHRED highest River card (not replaced).`);
+    });
+    else if (s.river.length) {
+      let bi = 0; s.river.forEach((c, i) => { if (getEffectiveValue(c) > getEffectiveValue(s.river[bi])) bi = i; });
+      const [c] = s.river.splice(bi, 1); sendToLost(s, [c], lines);
+      lines.push(`${label}: SHRED highest River card (not replaced).`);
+    }
+  }
+  if (fx.arbiterWeak) { let evens = 0, guard = 0; while (evens < 2 && guard++ < 60) { const sh = shredFromSoul(s, 1, lines); if (!sh.length) break; if (SOUL_DEF_MAP[sh[0].cardId].value % 2 === 0) evens++; } lines.push(`${label}: SHRED until 2 even cards revealed.`); }
+  if (fx.kaliStrong) { dmgActive(Math.ceil(active.damage / 2)); }
   if (fx.balthusWeak) { dmgEach(2); self.ref.damage += 2; if (self.ref.damage >= self.hp) { self.ref.damage = self.hp - 7; lines.push(`${label}: would be defeated — ♥ set to 7 instead.`); } }
   if (fx.balthusStrong) { const suit = s.shreddedSuit; const n = suit ? river.filter(c => c.suit === suit).length : 0;
     dmgActive(n); const others = new Set(river.filter(c => c.suit !== suit).map(c => c.suit)).size;
     self.ref.damage = Math.max(0, self.ref.damage - others);
     lines.push(`${label}: ${n} shredded-suit card(s); heals ${others} ♥ (other suits).`); }
-  if (fx.calibanStrong) { const cd = CHAR_DEF_MAP[active.characterId]; const diff = Math.abs((self.hp - self.ref.damage) - (cd.maxHp - active.damage)); shredFromSoul(s, diff); lines.push(`${label}: SHRED ${diff} (HP difference).`); }
+  if (fx.calibanStrong) { const cd = CHAR_DEF_MAP[active.characterId]; const diff = Math.abs((self.hp - self.ref.damage) - (cd.maxHp - active.damage)); shredFromSoul(s, diff, lines); lines.push(`${label}: SHRED ${diff} (HP difference).`); }
 }
 function applyStartEnemyPassives(s, lines) {
   const river = riverEffectiveCards(s);
   s.activeMinions.forEach(en => {
     if (en.minionId === 'MI006') { s.activeMinions.forEach(o => { if (o.uid !== en.uid) o.damage = Math.max(0, o.damage - 1); }); const g = s.gateStack[getActiveGateIndex(s.gateStack)]; if (g.flippedToBoss) g.damage = Math.max(0, g.damage - 1); lines.push('Passive DEVOTEE: heal other Enemies 1 ♥.'); }
-    if (en.minionId === 'MI008' && river.filter(c => c.suit === 'hearts').length >= 3) { shredFromSoul(s, 3); lines.push('Passive CHERUB: 3+ HEARTS in River — SHRED 3.'); }
+    if (en.minionId === 'MI008' && river.filter(c => c.suit === 'hearts').length >= 3) { shredFromSoul(s, 3, lines); lines.push('Passive CHERUB: 3+ HEARTS in River — SHRED 3.'); }
   });
   const g = s.gateStack[getActiveGateIndex(s.gateStack)];
-  if (g.flippedToBoss && g.gateBossId === 'G006') { shredFromSoul(s, 3); lines.push('Passive ABRAHAM: SHRED 3 at start of Enemy Phase.'); }
+  if (g.flippedToBoss && g.gateBossId === 'G006') { shredFromSoul(s, 3, lines); lines.push('Passive ABRAHAM: SHRED 3 at start of Enemy Phase.'); }
   if (g.flippedToBoss && g.gateBossId === 'G003') {
     const target = s.river.find(c => getEffectiveSuit(c) !== 'diamonds');
     if (target) { target.tokens.push('diamond'); lines.push('Passive MIKA: placed a diamond token on a non-diamond River card.'); }
   }
-  if (g.flippedToBoss && g.gateBossId === 'G009') { const sh = shredFromSoul(s, 1); if (sh.length) { s.shreddedSuit = SOUL_DEF_MAP[sh[0].cardId].suit; lines.push(`Passive BALTHUS: SHRED 1 (${s.shreddedSuit}).`); } }
+  if (g.flippedToBoss && g.gateBossId === 'G009') { const sh = shredFromSoul(s, 1, lines); if (sh.length) { s.shreddedSuit = SOUL_DEF_MAP[sh[0].cardId].suit; lines.push(`Passive BALTHUS: SHRED 1 (${s.shreddedSuit}).`); } }
 }
 
 // ---- TAM B6: defeat settlement is fully automatic.
@@ -2369,14 +2557,14 @@ function settleDefeats(s, lines) {
     for (let i = s.activeMinions.length - 1; i >= 0; i--) {
       const en = s.activeMinions[i];
       const d = MINION_DEF_MAP[en.minionId];
-      if (en.damage >= d.hp + (en.bonusHp || 0)) {
+      if (en.damage >= getMinionMaxHp(en)) {
         s.activeMinions.splice(i, 1);
         s.minionDiscard.unshift(en.minionId);
         lines.push(`☠ ${d.name} defeated — to Minion Discard.`);
-        if (en.minionId === 'MI002') { shredFromSoul(s, 3); lines.push('Passive: SHRED 3 on defeat.'); }
-        s.activeMinions.filter(o => o.minionId === 'MI018').forEach(() => { shredFromSoul(s, 3); lines.push('Passive (MI018): SHRED 3 when another Enemy is defeated.'); });
+        if (en.minionId === 'MI002') { shredFromSoul(s, 3, lines); lines.push('Passive: SHRED 3 on defeat.'); }
+        s.activeMinions.filter(o => o.minionId === 'MI018').forEach(() => { shredFromSoul(s, 3, lines); lines.push('Passive (MI018): SHRED 3 when another Enemy is defeated.'); });
         const g = s.gateStack[getActiveGateIndex(s.gateStack)];
-        if (g.flippedToBoss && g.gateBossId === 'G002') { g.damage = Math.max(0, g.damage - 2); lines.push('Passive THUNDERHORN: Boss heals 2 ♥.'); }
+        if (g.flippedToBoss && !g.defeated && g.gateBossId === 'G002') { g.damage = Math.max(0, g.damage - 2); lines.push('Passive THUNDERHORN: Boss heals 2 ♥.'); }
         pendingEnemyChoices.push({ kind: 'minionReward', label: d.name, text: 'Standard reward: Draw 1, BANK or GATE it (Rules p.14).' });
         changed = true;
       }
@@ -2386,36 +2574,48 @@ function settleDefeats(s, lines) {
     if (g.flippedToBoss && !g.defeated && g.damage >= gd.bossHp) {
       g.defeated = true; changed = true;
       s.players.forEach(pl => { pl.level = Math.min(3, (pl.level || 1) + 1); });
+      if (s.variants?.prettyPenance) {
+        s.players.forEach(pl => {
+          [1, 2, 3, 4].forEach(n => {
+            if ((pl.abilityPlusMinusTokens?.[n] || 0) > 0) pl.abilityPlusMinusTokens[n]--;
+          });
+        });
+        lines.push('Pretty Penance：Boss 擊敗，每個技能移除 1 個 ±1 token。');
+      }
       lines.push(`🏆 BOSS ${gd.bossName} defeated — Characters Level Up (now Lv.${s.players[0].level}).`);
-      if (s.gateStack.every(x => x.defeated)) lines.push('🏆 ALL 3 BOSSES DEFEATED — VICTORY!');
     }
     s.players.forEach(pl => {
       const cd = CHAR_DEF_MAP[pl.characterId];
       if (pl.damage >= cd.maxHp && !s.gameOver) {
         if (pl.side === 'radiant') {
           pl.side = 'infernal'; pl.damage = 0; changed = true;
-          const sh = shredFromSoul(s, 6);
+          const sh = shredFromSoul(s, 6, lines);
           lines.push(`💀 ${cd.name} defeated — flips INFERNAL, SHRED ${sh.length} (Lost 6).`);
         } else {
-          s.gameOver = true; changed = true;
+          s.gameOver = true; s.victory = false; changed = true;
           lines.push(`💀 ${cd.name} defeated while INFERNAL — game lost.`);
         }
       }
     });
+  }
+  // Rules p.16: If all 3 Bosses are defeated simultaneously with a Character's 2nd defeat, players still lose.
+  if (!s.gameOver && s.gateStack.every(x => x.defeated)) {
+    s.victory = true;
+    lines.push('🏆 ALL 3 BOSSES DEFEATED — VICTORY!');
   }
   return lines;
 }
 // ---- TAM B2: enemy effects that need a player choice are scripted as
 // choices for the player (never guessed, never left as a warning).
 // First set of 4 River cards forming a STRAIGHT (4) (effective values,
-// Ace low allowed) — the cards that can have activated Ghoul Strong.
+// Ace = 14 high only per Rules p.8 & FAQ p.18).
 function findStraightCardUids(s) {
   const river = (s || gameState).river;
   const eff = river.map(c => ({ uid: c.uid, value: getEffectiveValue(c) }));
   for (let a = 0; a < eff.length; a++) for (let b = a + 1; b < eff.length; b++)
     for (let c = b + 1; c < eff.length; c++) for (let d = c + 1; d < eff.length; d++) {
       const quad = [eff[a], eff[b], eff[c], eff[d]];
-      if (_hasStraight(quad, 4) && new Set(quad.map(x => x.value === 14 ? 1 : x.value)).size === 4)
+      if (_hasStraight(quad, 4) && new Set(quad.map(x => x.value)).size === 4)
         return quad.map(x => x.uid);
     }
   return [];
@@ -2425,9 +2625,9 @@ function enemyChoiceFor(id, kind, label, text, s) {
   if (id === 'MI007' && kind === 'strong')
     return { kind: 'ghoulShredReplace', label, text, selectedUids: findStraightCardUids(s) };
   if (id === 'MI010' && kind === 'weak')
-    return { kind: 'countDamage', label, text, prompt: 'Straight 入面有幾多張 INFERNAL 卡用咗嚟發動？', min: 0, max: Math.min(3, river.filter(c => c.alignment === 'infernal').length) };
+    return { kind: 'countDamage', isMinion: true, label, text, prompt: 'Straight 入面有幾多張 INFERNAL 卡用咗嚟發動？', min: 0, max: Math.min(3, river.filter(c => c.alignment === 'infernal').length) };
   if (id === 'MI018' && kind === 'weak')
-    return { kind: 'countDamage', label, text, prompt: 'Straight 入面有幾多種唔同花？', min: 1, max: 3 };
+    return { kind: 'countDamage', isMinion: true, label, text, prompt: 'Straight 入面有幾多種唔同花？', min: 1, max: 3 };
   if (id === 'MI018' && kind === 'strong')
     return { kind: 'moveDamage', label, text };
   if (id === 'MI012')
@@ -2435,10 +2635,16 @@ function enemyChoiceFor(id, kind, label, text, s) {
   if (id === 'MI020' && kind === 'strong')
     return { kind: 'croneTokens', label, text };
   if (id === 'BB006' && kind === 'strong')
-    return { kind: 'countDamage', label, text, prompt: '發動用咗幾多種花？（做幾多💥就 SHRED 幾多）', min: 1, max: 4, shredEqual: true };
+    return { kind: 'countDamage', isMinion: false, label, text, prompt: '發動用咗幾多種花？（做幾多💥就 SHRED 幾多）', min: 1, max: 4, shredEqual: true };
   return { kind: 'confirm', label, text };
 }
 function processEnemyChoices(doneNote) {
+  if (isGameFinished()) {
+    pendingEnemyChoices = [];
+    showActionPanel(gameState.victory ? '🏆 勝利 VICTORY!' : '💀 落敗 DEFEAT',
+      gameState.victory ? '全部 3 個 Boss 已被擊敗！可按左上角 Settings 開新局，或按 Undo 回到上一步。' : '依規則遊戲落敗！可按左上角 Settings 開新局，或按 Undo 回到上一步。');
+    return;
+  }
   const item = pendingEnemyChoices.shift();
   if (!item) {
     if (doneNote) showActionPanel('👹 選擇結算完成', doneNote);
@@ -2465,13 +2671,16 @@ function processEnemyChoices(doneNote) {
     const choices = [];
     for (let n = item.min; n <= item.max; n++) choices.push({ label: `${n}`, cls: 'btn-gold', fn: () => {
       let lines = [];
+      let totalDmg = n;
       mutateState(`${item.label}: player chose ${n}`, s => {
-        s.players[s.activePlayerIndex].damage += n;
+        const bonus = (item.isMinion && n > 0) ? (s.turnEffects?.minionDmgBonus || 0) : 0;
+        totalDmg = n + bonus;
+        s.players[s.activePlayerIndex].damage += totalDmg;
         if (item.shredEqual) shredFromSoul(s, n);
         settleDefeats(s, lines);
         return s;
       }, 'damage');
-      next(`✓ ${item.label}：active Character 受 ${n} 💥${item.shredEqual ? `，SHRED ${n}` : ''}。${lines.join(' ')}`);
+      next(`✓ ${item.label}：active Character 受 ${totalDmg} 💥${totalDmg > n ? `（含 BB004 +${totalDmg - n}）` : ''}${item.shredEqual ? `，SHRED ${n}` : ''}。${lines.join(' ')}`);
     } });
     showActionPanel(`👹 ${item.label}（你揀）`, head + `<br/>${item.prompt}`, choices);
     return;
@@ -2513,12 +2722,12 @@ function processEnemyChoices(doneNote) {
     const ab = ENEMY_ABILITIES[topId];
     const fx = item.which === 'strong' ? ab.strongFx : ab.weakFx;
     const text = item.which === 'strong' ? ab.strongText : ab.weakText;
-    const label = `${item.label} → ${MINION_DEF_MAP[topId].name} ${item.which.toUpperCase()}`;
+      const label = `${item.label} → ${MINION_DEF_MAP[topId].name} ${item.which.toUpperCase()}`;
     if (fx) {
       let lines = [];
       mutateState(label, s => {
         const selfRef = s.activeMinions.find(en => MINION_DEF_MAP[en.minionId].name === item.label) || { damage: 0, tokens: [] };
-        applyEnemyFx(s, fx, { type: 'minion', ref: selfRef, hp: MINION_DEF_MAP[topId].hp }, lines, label);
+        applyEnemyFx(s, fx, { type: 'minion', id: topId, ref: selfRef, hp: MINION_DEF_MAP[topId].hp }, lines, label);
         settleDefeats(s, lines); return s;
       }, 'damage');
       next(`✓ ${label} 已自動結算：${text} ${lines.join(' ')}`);
@@ -2572,7 +2781,7 @@ function processEnemyChoices(doneNote) {
       const sel = item.selectedUids;
       const selCards = gameState.river.filter(c => sel.includes(c.uid));
       const valid = sel.length === 4 && _hasStraight(selCards.map(c => ({ value: getEffectiveValue(c) })), 4) &&
-        new Set(selCards.map(c => { const v = getEffectiveValue(c); return v === 14 ? 1 : v; })).size === 4;
+        new Set(selCards.map(c => getEffectiveValue(c))).size === 4;
       const choices = gameState.river.map(c => {
         const d = SOUL_DEF_MAP[c.cardId];
         const on = sel.includes(c.uid);
@@ -2589,7 +2798,7 @@ function processEnemyChoices(doneNote) {
           s.river.forEach((c, i) => { if (sel.includes(c.uid)) positions.push(i); else kept.push(c); });
           const gone = s.river.filter(c => sel.includes(c.uid));
           shredded = gone.length;
-          s.lostPile = [...gone.map(c => ({ ...c, tokens: [], selected: false })), ...s.lostPile];
+          sendToLost(s, gone, lines);
           s.river = kept;
           const fresh = drawFromSoul(s, gone.length);
           replaced = fresh.length;
@@ -2614,19 +2823,43 @@ function processEnemyChoices(doneNote) {
 }
 
 function judgeAndApplyEnemies(s, lines) {
+  if (!s.turnEffects) s.turnEffects = emptyTurnEffects();
+  s.activeMinions.forEach(en => {
+    en.croneWeakBlocked = !!en.croneWeakBlockedNext;
+    en.croneWeakBlockedNext = false;
+  });
   applyStartEnemyPassives(s, lines);
   const order = [];
   const g = s.gateStack[getActiveGateIndex(s.gateStack)];
   const gdef = GATE_DEF_MAP[g.gateBossId];
-  if (g.flippedToBoss) order.push({ id: gdef.bossId, label: `BOSS ${gdef.bossName}`, self: { type: 'boss', ref: g, hp: gdef.bossHp } });
-  [...s.activeMinions].forEach(en => order.push({ id: en.minionId, label: MINION_DEF_MAP[en.minionId].name, self: { type: 'minion', ref: en, hp: MINION_DEF_MAP[en.minionId].hp + (en.bonusHp || 0) } }));
+  if (g.flippedToBoss && !g.defeated) order.push({ id: gdef.bossId, label: `BOSS ${gdef.bossName}`, self: { type: 'boss', id: gdef.bossId, ref: g, hp: gdef.bossHp } });
+  [...s.activeMinions].forEach(en => order.push({ id: en.minionId, label: MINION_DEF_MAP[en.minionId].name, self: { type: 'minion', id: en.minionId, ref: en, hp: getMinionMaxHp(en) } }));
   const verdicts = [];
+  const deferredEnd = [];
   order.forEach(o => {
     if (o.self.type === 'minion' && !s.activeMinions.some(x => x.uid === o.self.ref.uid)) return;
-    const v = enemyVerdict(o.id, riverEffectiveCards(s), s);
+    const v = enemyVerdict(o.id, riverEffectiveCards(s), s, o.self.ref);
     verdicts.push({ label: o.label, ...v });
-    if ((v.kind === 'strong' || v.kind === 'weak') && v.fx) applyEnemyFx(s, v.fx, o.self, lines, o.label);
+    if (v.kind === 'weak' && o.id === 'MI004') s.turnEffects.noBank = true;
+    if (v.kind === 'strong' && o.id === 'MI004') s.turnEffects.noRecycle = true;
+    if (v.kind === 'weak' && o.id === 'MI006') s.turnEffects.healReduction = (s.turnEffects.healReduction || 0) + 1;
+    if (v.kind === 'strong' && o.id === 'MI006') s.turnEffects.actionDmgReduction = (s.turnEffects.actionDmgReduction || 0) + 1;
+    if (v.kind === 'weak' && o.id === 'BB008') s.turnEffects.noActionHeal = true;
+    if (v.kind === 'weak' && o.id === 'MI020') o.self.ref.croneWeakBlockedNext = true;
+    if ((v.kind === 'strong' || v.kind === 'weak') && v.fx) applyEnemyFx(s, v.fx, o.self, lines, o.label, deferredEnd);
     else if (v.kind === 'strong' || v.kind === 'weak') { pendingEnemyChoices.push(enemyChoiceFor(o.id, v.kind, o.label, v.text, s)); lines.push(`${o.label} ${v.kind.toUpperCase()}：等你喺面板揀（script 會結算）。`); }
+    if (v.kind === 'weak' && o.id === 'BB004') {
+      s.turnEffects.minionDmgBonus = (s.turnEffects.minionDmgBonus || 0) + 1;
+      lines.push(`${o.label}：本回合 Minion 技能對 Character 額外 +1 💥。`);
+    }
+  });
+  deferredEnd.forEach(fn => fn());
+  // MI011 (Rattler) end-of-Enemy-Phase passive (FAQ p.18: only if alive)
+  s.activeMinions.forEach(en => {
+    if (en.minionId === 'MI011' && en.damage > 0 && en.damage < getMinionMaxHp(en)) {
+      s.players[s.activePlayerIndex].damage += 1;
+      lines.push('Passive RATTLER: end of Enemy Phase — active Character takes 1 💥.');
+    }
   });
   settleDefeats(s, lines);
   return verdicts;
@@ -2645,11 +2878,19 @@ function showEnemyVerdicts(verdicts, lines) {
 function ensureAutoDone(s) { if (!s.autoDone) s.autoDone = {}; return s.autoDone; }
 function startTurnAuto() {
   if (!gameState || !gameState.gameStarted) return;
+  if (isGameFinished()) { showToast(gameState.victory ? '🏆 此局已勝出！可按 Undo 或開新局。' : '💀 此局已落敗！可按 Undo 或開新局。', 'crimson'); return; }
   if (gameState.river.length) { showToast('River 未清（能力未結算？）— 先 Resolve River 先可以 Deal 新一回合。', 'crimson'); return; }
-  if (soulAvailable() < 6) { showToast('Soul Deck + Discard 唔夠 6 張 — 依規則落敗 (Rules p.6)。', 'crimson'); showActionPanel('💀 落敗', 'Deal Phase 唔夠牌 deal 6 張入 River，依規則即時落敗（Rules p.6）。'); return; }
+  if (soulAvailable() < 6) {
+    mutateState('💀 落敗：Deal Phase 唔夠牌 deal 6 張（Rules p.6）', s => { s.gameOver = true; s.victory = false; return s; }, 'shred');
+    showToast('Soul Deck + Discard 唔夠 6 張 — 依規則落敗 (Rules p.6)。', 'crimson');
+    showActionPanel('💀 落敗', 'Deal Phase 唔夠牌 deal 6 張入 River，依規則即時落敗（Rules p.6）。');
+    return;
+  }
   let verdicts = [], lines = [];
   mutateState(`Turn ${gameState.turnNumber}: auto Deal 6 → Enemy Phase`, (s) => {
     ensureAutoDone(s);
+    s.turnEffects = emptyTurnEffects();
+    s.lastRiverValues = null;
     s.activeMinions.forEach(en => { if (!en.entered) applyEnterPassive(s, en, lines); });
     s.river.push(...drawFromSoul(s, 6));
     s.phase = 'enemy'; s.autoDone.deal = s.turnNumber; s.autoDone.enemy = s.turnNumber;
@@ -2657,31 +2898,108 @@ function startTurnAuto() {
     return s;
   }, 'deal');
   showEnemyVerdicts(verdicts, lines);
+  if (isGameFinished()) processEnemyChoices();
+}
+function promptShrinkingSoul(onDone) {
+  const river = gameState.river;
+  if (!river.length) { onDone(); return; }
+  showActionPanel('🌑 Shrinking Soul（Enemy Phase 結束）',
+    'Shrinking Soul 變體：Enemy Phase 結束前，揀 1 張 River 卡送入 Lost Pile（唔補牌，Rules p.17）：',
+    river.map(c => {
+      const d = SOUL_DEF_MAP[c.cardId];
+      const lbl = `${formatValueLabel(getEffectiveValue(c))}${SUIT_MAP[getEffectiveSuit(c)].sym}`;
+      return {
+        label: `Lost ${lbl}`, cls: 'btn-crimson',
+        fn: () => {
+          mutateState(`Shrinking Soul: sent ${d.rank}${SUIT_MAP[d.suit].sym} → Lost`, s => {
+            ensureAutoDone(s);
+            const i = s.river.findIndex(x => x.uid === c.uid);
+            if (i > -1) { const [gone] = s.river.splice(i, 1); sendToLost(s, [gone]); }
+            s.autoDone.shrinkingSoul = s.turnNumber;
+            return s;
+          }, 'shred');
+          closeActionPanel();
+          onDone();
+        }
+      };
+    })
+  );
 }
 function enterCharacterAuto() {
   if (!gameState) return;
+  if (isGameFinished()) { showToast(gameState.victory ? '🏆 此局已勝出！可按 Undo 或開新局。' : '💀 此局已落敗！可按 Undo 或開新局。', 'crimson'); return; }
+  if (gameState.variants?.shrinkingSoul && ensureAutoDone(gameState).shrinkingSoul !== gameState.turnNumber && gameState.river.length > 0) {
+    promptShrinkingSoul(() => enterCharacterAuto());
+    return;
+  }
   if (ensureAutoDone(gameState).draw === gameState.turnNumber) {
     mutateState('Phase → CHARACTER', s => { s.phase = 'character'; return s; }, 'select'); return;
   }
-  if (soulAvailable() < 3) { showToast('唔夠牌抽 3 — 依規則落敗 (Rules p.9)。', 'crimson'); showActionPanel('💀 落敗', 'Character Phase 唔夠牌抽 3 張，依規則即時落敗（Rules p.9）。'); return; }
+  if (soulAvailable() < 3) {
+    mutateState('💀 落敗：Character Phase 唔夠牌抽 3 張（Rules p.9）', s => { s.gameOver = true; s.victory = false; return s; }, 'shred');
+    showToast('唔夠牌抽 3 — 依規則落敗 (Rules p.9)。', 'crimson');
+    showActionPanel('💀 落敗', 'Character Phase 唔夠牌抽 3 張，依規則即時落敗（Rules p.9）。');
+    return;
+  }
   viewedPlayerIndex = gameState.activePlayerIndex;
+  const charNotes = [];
   mutateState('Character Phase: auto Draw 3', (s) => {
     ensureAutoDone(s);
     s.phase = 'character'; s.autoDone.draw = s.turnNumber;
     s.players[s.activePlayerIndex].handUse = { river: false, action: false, gateBank: false };
     s.players[s.activePlayerIndex].hand.push(...drawFromSoul(s, 3));
+    const g = s.gateStack[getActiveGateIndex(s.gateStack)];
+    if (g.flippedToBoss && !g.defeated && g.gateBossId === 'G001' && g.damage > 0) {
+      s.players[s.activePlayerIndex].damage += 2;
+      charNotes.push('Passive ANRAZA: Character Phase 開始受 2 💥。');
+      settleDefeats(s, charNotes);
+    }
     return s;
   }, 'deal');
-  showToast('Character Phase: 已自動抽 3。1 張入 River、1 張 Action、1 張 Gate/Bank。', 'sky');
+  showToast(charNotes.length ? charNotes.join(' ') : 'Character Phase: 已自動抽 3。1 張入 River、1 張 Action、1 張 Gate/Bank。', charNotes.length ? 'crimson' : 'sky');
+  if (pendingEnemyChoices.length) processEnemyChoices();
+}
+function discardRemainingHands(s, lines) {
+  let total = 0;
+  s.players.forEach(pl => {
+    if (pl.hand.length) {
+      total += pl.hand.length;
+      s.discardPile = [...pl.hand.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
+      pl.hand = [];
+    }
+  });
+  if (total > 0 && lines) lines.push(`餘下手牌棄置：${total} 張 Hand → Discard。`);
+  return total;
 }
 function enterCleanupAuto() {
   if (!gameState) return;
-  // Re-entry guard (Saejima phase7 verification): Cleanup auto-settlement
-  // (Haunt etc.) must run once per turn. Re-entering Cleanup in the same
-  // turn (e.g. phase pill) only switches the phase back, no re-settlement.
+  if (isGameFinished()) { showToast(gameState.victory ? '🏆 此局已勝出！可按 Undo 或開新局。' : '💀 此局已落敗！可按 Undo 或開新局。', 'crimson'); return; }
+  // Re-entry guard (Saejima phase7 verification): Cleanup Haunt settlement
+  // runs once per turn, while any newly added River cards / Gate unlock / leftover hand cards are still resolved cleanly.
   if (ensureAutoDone(gameState).cleanup === gameState.turnNumber) {
-    mutateState('Phase → CLEANUP', s => { s.phase = 'cleanup'; return s; }, 'select');
-    showToast('Cleanup 今回合已自動結算，唔會重複結算 Haunt。', 'sky');
+    let reLines = [];
+    mutateState('Phase → CLEANUP', s => {
+      const g = s.gateStack[getActiveGateIndex(s.gateStack)];
+      const def = GATE_DEF_MAP[g.gateBossId];
+      const riverForGate = s.river.length ? s.river : (s.lastRiverValues || []).map(v => ({ _effVal: v }));
+      if (!g.flippedToBoss && gateUnlockMet(g.cardsOnGate, def, riverForGate)) {
+        s.discardPile = [...g.cardsOnGate.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
+        g.cardsOnGate = []; g.flippedToBoss = true;
+        reLines.push(`Gate unlocked — ${def.bossName} revealed!`);
+        if (g.gateBossId === 'G008') { s.players.forEach(pl => pl.damage += 3); reLines.push('Passive KALI: 3 💥 to all Characters on entering play.'); }
+        revealMinionsToReq(s, reLines);
+      }
+      if (s.river.length) {
+        snapshotRiverValues(s);
+        resolveRiverDisposition(s, reLines);
+        settleDefeats(s, reLines);
+      }
+      discardRemainingHands(s, reLines);
+      s.phase = 'cleanup';
+      return s;
+    }, 'select');
+    showToast(reLines.length ? reLines.join(' ') : 'Cleanup 今回合已自動結算，唔會重複結算 Haunt。', 'sky');
+    if (pendingEnemyChoices.length) processEnemyChoices();
     return;
   }
   let lines = [];
@@ -2692,7 +3010,8 @@ function enterCleanupAuto() {
     // Cleanup step 2: gate unlock -> discard gate cards, flip to Boss
     const g = s.gateStack[getActiveGateIndex(s.gateStack)];
     const def = GATE_DEF_MAP[g.gateBossId];
-    if (!g.flippedToBoss && gateUnlockMet(g.cardsOnGate, def, s.river)) {
+    const riverForGate = s.river.length ? s.river : (s.lastRiverValues || []).map(v => ({ _effVal: v }));
+    if (!g.flippedToBoss && gateUnlockMet(g.cardsOnGate, def, riverForGate)) {
       s.discardPile = [...g.cardsOnGate.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
       g.cardsOnGate = []; g.flippedToBoss = true;
       lines.push(`Gate unlocked — ${def.bossName} revealed!`);
@@ -2701,12 +3020,25 @@ function enterCleanupAuto() {
     } else if (!g.flippedToBoss) lines.push(`Gate not unlocked yet (${def.unlockRequirement}).`);
     // River disposition (Rules p.12) after Gate-unlock check (G012 needs
     // River values), before Haunt settlement.
+    snapshotRiverValues(s);
     resolveRiverDisposition(s, lines);
+    discardRemainingHands(s, lines);
     // Haunt: card text wins over rulebook keyword (TAM B1) — Ferhity card
     // says end of each Cleanup Phase, 1 dmg per token, settled last.
-    s.activeMinions.forEach(en => { if (en.tokens.length) { en.damage += en.tokens.length; lines.push(`Haunt (end of Cleanup, card text): ${MINION_DEF_MAP[en.minionId].name} takes ${en.tokens.length} 💥.`); } });
+    s.activeMinions.forEach(en => {
+      if (en.tokens.length) {
+        en.damage += en.tokens.length;
+        lines.push(`Haunt (end of Cleanup, card text): ${MINION_DEF_MAP[en.minionId].name} takes ${en.tokens.length} 💥.`);
+        onMinionDamaged(s, en, en.tokens.length, lines);
+      }
+    });
     const g0 = s.gateStack[getActiveGateIndex(s.gateStack)];
-    if (g0.flippedToBoss && g0.tokens.length) { g0.damage += g0.tokens.length; lines.push(`Haunt (end of Cleanup, card text): BOSS takes ${g0.tokens.length} 💥.`); }
+    if (g0.flippedToBoss && !g0.defeated && g0.tokens.length) { g0.damage += g0.tokens.length; lines.push(`Haunt (end of Cleanup, card text): BOSS takes ${g0.tokens.length} 💥.`); }
+    // BB007 (Arbiter): Active Character takes 1 💥 at end of Cleanup if no Minions were damaged this turn.
+    if (g0.flippedToBoss && !g0.defeated && g0.gateBossId === 'G007' && !s.turnEffects?.minionDamagedThisTurn) {
+      s.players[s.activePlayerIndex].damage += 1;
+      lines.push('Passive ARBITER: 本回合未傷害 Minion — active Character 受 1 💥。');
+    }
     settleDefeats(s, lines);
     s.phase = 'cleanup'; s.autoDone.cleanup = s.turnNumber;
     return s;
@@ -2714,14 +3046,20 @@ function enterCleanupAuto() {
   showActionPanel('🧹 Cleanup Phase — 已自動結算',
     (lines.length ? lines.join('<br/>') : '無 Haunt、Minion 數量足夠、Gate 未解鎖。') +
     '<div class="mt-2">㩒 Next Phase 開始新回合（自動 Deal 6 + Enemy 判斷）。</div>');
+  if (pendingEnemyChoices.length) processEnemyChoices();
 }
 function advancePhaseAuto() {
   if (!gameState || !gameState.gameStarted) return;
+  if (isGameFinished()) { showToast(gameState.victory ? '🏆 此局已勝出！可按 Undo 或開新局。' : '💀 此局已落敗！可按 Undo 或開新局。', 'crimson'); return; }
   const ph = gameState.phase;
-  if (ph === 'deal') startTurnAuto();
+  if (ph === 'deal') {
+    if (ensureAutoDone(gameState).deal === gameState.turnNumber && gameState.river.length) goToPhaseAuto('enemy');
+    else startTurnAuto();
+  }
   else if (ph === 'enemy') enterCharacterAuto();
   else if (ph === 'character') enterCleanupAuto();
   else if (ph === 'cleanup') {
+    if (gameState.river.length) { enterCleanupAuto(); return; }
     mutateState(`Turn ${gameState.turnNumber + 1} started`, (s) => {
       s.turnNumber += 1; s.phase = 'deal';
       if (s.playerCount === 2) s.activePlayerIndex = s.activePlayerIndex === 0 ? 1 : 0;
@@ -2733,6 +3071,7 @@ function advancePhaseAuto() {
 }
 function goToPhaseAuto(ph) {
   if (!gameState) return;
+  if (isGameFinished()) { showToast(gameState.victory ? '🏆 此局已勝出！可按 Undo 或開新局。' : '💀 此局已落敗！可按 Undo 或開新局。', 'crimson'); return; }
   if (ph === 'deal' || ph === 'enemy') {
     if (ensureAutoDone(gameState).enemy === gameState.turnNumber && gameState.river.length)
       mutateState(`Phase → ${ph.toUpperCase()}`, s => { s.phase = ph; return s; }, 'select');
@@ -2811,17 +3150,23 @@ function openCardContextMenu(ent, x, y) {
     subEl.textContent = '放咗上 Gate 就留喺度；Cleanup 解鎖時入 Discard 並翻 Boss（Rules p.15）。';
     addBtn('<span>Inspect Full Card</span><span>🔍</span>', 'btn-dark', () => { closeContextMenu(); openInspectModal(ent); });
   } else if (m.zone === 'minion') {
-    const remHp = Math.max(0, m.def.hp - m.enemy.damage);
-    titleEl.textContent = `${m.def.name} (${remHp}/${m.def.hp} ♥)`;
+    const maxHp = getMinionMaxHp(m.enemy);
+    const remHp = Math.max(0, maxHp - m.enemy.damage);
+    titleEl.textContent = `${m.def.name} (${remHp}/${maxHp} ♥)`;
     subEl.textContent = `${m.def.type} Minion · ${m.enemy.tokens.length} Haunt token(s)`;
     const row = document.createElement('div');
     row.className = 'grid grid-cols-3 gap-1';
     row.innerHTML = `<button class="btn-crimson text-[11px] py-1.5 rounded-lg font-bold">+1 💥</button>
       <button class="btn-crimson text-[11px] py-1.5 rounded-lg font-bold">+3 💥</button>
       <button class="btn-dark text-[11px] py-1.5 rounded-lg text-emerald-300">-1 ♥</button>`;
-    row.children[0].onclick = () => { handleAdjustMinionDamage(m.enemy.uid, 1); openCardContextMenu(ent, x, y); };
-    row.children[1].onclick = () => { handleAdjustMinionDamage(m.enemy.uid, 3); openCardContextMenu(ent, x, y); };
-    row.children[2].onclick = () => { handleAdjustMinionDamage(m.enemy.uid, -1); openCardContextMenu(ent, x, y); };
+    const reopenMinion = () => {
+      const live = gameState && gameState.activeMinions.find(e => e.uid === m.enemy.uid);
+      if (live && !isGameFinished()) { ent.meta.enemy = live; openCardContextMenu(ent, x, y); }
+      else closeContextMenu();
+    };
+    row.children[0].onclick = () => { handleAdjustMinionDamage(m.enemy.uid, 1); reopenMinion(); };
+    row.children[1].onclick = () => { handleAdjustMinionDamage(m.enemy.uid, 3); reopenMinion(); };
+    row.children[2].onclick = () => { handleAdjustMinionDamage(m.enemy.uid, -1); reopenMinion(); };
     actEl.appendChild(row);
     addBtn('<span>Defeat Minion (→ Discard)</span><span>☠</span>', 'btn-gold', () => handleDefeatMinion(m.enemy.uid));
     addBtn('<span>Return to Minion Deck</span>', 'btn-dark', () => handleReturnMinionToDeck(m.enemy.uid));
@@ -2836,9 +3181,14 @@ function openCardContextMenu(ent, x, y) {
       row.innerHTML = `<button class="btn-crimson text-[11px] py-1.5 rounded-lg font-bold">+1 💥</button>
         <button class="btn-crimson text-[11px] py-1.5 rounded-lg font-bold">+3 💥</button>
         <button class="btn-dark text-[11px] py-1.5 rounded-lg text-emerald-300">-1 ♥</button>`;
-      row.children[0].onclick = () => { handleAdjustBossDamage(g.uid, 1); openCardContextMenu(ent, x, y); };
-      row.children[1].onclick = () => { handleAdjustBossDamage(g.uid, 3); openCardContextMenu(ent, x, y); };
-      row.children[2].onclick = () => { handleAdjustBossDamage(g.uid, -1); openCardContextMenu(ent, x, y); };
+      const reopenGate = () => {
+        const curG = gameState && gameState.gateStack.find(x => x.uid === g.uid);
+        if (curG && !curG.defeated && curG.flippedToBoss && !isGameFinished()) { ent.meta.gate = curG; openCardContextMenu(ent, x, y); }
+        else closeContextMenu();
+      };
+      row.children[0].onclick = () => { handleAdjustBossDamage(g.uid, 1); reopenGate(); };
+      row.children[1].onclick = () => { handleAdjustBossDamage(g.uid, 3); reopenGate(); };
+      row.children[2].onclick = () => { handleAdjustBossDamage(g.uid, -1); reopenGate(); };
       actEl.appendChild(row);
       addBtn('<span>Defeat Boss → Next Gate</span><span>🏆</span>', 'btn-gold', () => handleAdvanceGate(g.uid));
     }
@@ -2911,6 +3261,13 @@ function showActionPanel(title, bodyHtml, choices = []) {
 function closeActionPanel() { document.getElementById('panel-action').classList.add('hidden'); }
 
 function handlePlayActionCard(cardUid) {
+  if (!gameState || isGameFinished()) { showToast('此局已結束，請按 Undo 或開新局。', 'crimson'); closeContextMenu(); return; }
+  if (gameState.phase !== 'character') {
+    showToast('手牌 Action 只可以喺 Character Phase 打出（Rules p.9）。', 'crimson'); closeContextMenu(); return;
+  }
+  if (gameState.playerCount === 2 && viewedPlayerIndex !== gameState.activePlayerIndex) {
+    showToast(`而家係 P${gameState.activePlayerIndex + 1} 嘅回合，請先切去 P${gameState.activePlayerIndex + 1}。`, 'crimson'); closeContextMenu(); return;
+  }
   if (handMethodUsed(gameState, 'action')) {
     showToast('Action 用法今回合已用過（3 張手牌要各用唔同方法）', 'crimson'); closeContextMenu(); return;
   }
@@ -2921,17 +3278,26 @@ function handlePlayActionCard(cardUid) {
   const plan = parseCardAction(def);
   const label = `${def.rank}${SUIT_MAP[def.suit].sym}`;
   let autoNote = '';
+  const passiveNotes = [];
   mutateState(`⚡ Action ${label}: ${def.actionText}`, (s) => {
-    const p = s.players[viewedPlayerIndex];
+    const p = s.players[s.activePlayerIndex];
     if (!p.handUse) p.handUse = { river: false, action: false, gateBank: false };
     p.handUse.action = true;
     const i = p.hand.findIndex(c => c.uid === cardUid);
     if (i > -1) { const [c] = p.hand.splice(i, 1); s.discardPile.unshift({ ...c, tokens: [], selected: false }); }
+    if ((plan.kind === 'loot' || plan.kind === 'tamper') && s.activeMinions.some(en => en.minionId === 'MI004' && en.damage < getMinionMaxHp(en))) {
+      p.damage += 1;
+      passiveNotes.push('Passive KEYMAKER: Loot/Tamper 受 1 💥。');
+    }
     if (plan.kind === 'recycle' || plan.kind === 'suitRecycle') {
-      const n = plan.kind === 'recycle' ? plan.n : plan.recycle;
-      const shuf = shuffle(s.lostPile); const rec = shuf.slice(0, n);
-      s.lostPile = shuf.slice(n); s.discardPile = [...rec, ...s.discardPile];
-      autoNote += `RECYCLE ${n}: 已自動將 ${rec.length} 張 Lost → Discard。`;
+      if (s.turnEffects?.noRecycle) {
+        autoNote += '⚠ Keymaker Strong 生效中：今回合唔可以 RECYCLE。';
+      } else {
+        const n = plan.kind === 'recycle' ? plan.n : plan.recycle;
+        const shuf = shuffle(s.lostPile); const rec = shuf.slice(0, n);
+        s.lostPile = shuf.slice(n); s.discardPile = [...rec, ...s.discardPile];
+        autoNote += `RECYCLE ${n}: 已自動將 ${rec.length} 張 Lost → Discard。`;
+      }
     }
     if (plan.kind === 'loot') {
       const drawn = drawFromSoul(s, plan.n);
@@ -2943,10 +3309,13 @@ function handlePlayActionCard(cardUid) {
       s.revealedTray.push(...drawn);
       autoNote += `TAMPER ${plan.n}: 已自動 Reveal ${drawn.length} 張（浮喺枱面）。`;
     }
+    settleDefeats(s, passiveNotes);
     return s;
   }, 'slam');
   closeContextMenu();
-  const head = `<strong>${label}</strong> — ${def.actionText}<br/>✓ 已自動棄置此卡入 Discard。${autoNote}`;
+  const extraNotes = passiveNotes.length ? '<br/>' + passiveNotes.join('<br/>') : '';
+  const head = `<strong>${label}</strong> — ${def.actionText}<br/>✓ 已自動棄置此卡入 Discard。${autoNote}${extraNotes}`;
+  if (isGameFinished()) { processEnemyChoices(); return; }
   if (plan.kind === 'recycle') {
     showActionPanel(`⚡ Action ${label} 完成`, head + '<br/>無需再揀，結算完成。');
   } else if (plan.kind === 'damageHeal') {
@@ -2978,7 +3347,7 @@ function actionTamperChoices(label, head, bankDiscarded, bankedAlready = false) 
         cls: 'btn-gold', fn: () => { handleTamperReplace(rc.uid, vc.uid); actionTamperChoices(label, head, bankDiscarded, bankedAlready); } });
     });
     if (bankDiscarded && !bankedAlready) choices.push({ label: `BANK ${rd.rank}${SUIT_MAP[rd.suit].sym}（A 效果）`, cls: 'btn-dark',
-      fn: () => { handleMoveCard('revealed', rc.uid, 'bank'); actionTamperChoices(label, head, bankDiscarded, true); } });
+      fn: () => { const ok = handleMoveCard('revealed', rc.uid, 'bank'); actionTamperChoices(label, head, bankDiscarded, bankedAlready || ok); } });
   });
   choices.push({ label: 'Discard Rest（棄置其餘）', cls: 'btn-dark', fn: () => {
     mutateState('TAMPER: discarded remaining Revealed', s => { s.discardPile = [...s.revealedTray.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile]; s.revealedTray = []; return s; }, 'slam');
@@ -2990,42 +3359,56 @@ function actionTamperChoices(label, head, bankDiscarded, bankedAlready = false) 
 }
 function cancelPendingStamps() {
   if (!pendingActionStamps) return;
-  const { token, remaining } = pendingActionStamps;
+  const { token, remaining, playerIndex } = pendingActionStamps;
   pendingActionStamps = null;
   // Action-granted stamps are not banked tokens: unused ones are removed,
   // not kept in the stash (the Action changes a River card now).
-  mutateState(null, s => { const p = s.players[viewedPlayerIndex]; p.tokens[token] = Math.max(0, p.tokens[token] - remaining); return s; }, 'deselect');
+  mutateState(null, s => {
+    const idx = playerIndex !== undefined ? playerIndex : s.activePlayerIndex;
+    const p = s.players[idx];
+    if (p) p.tokens[token] = Math.max(0, (p.tokens[token] || 0) - remaining);
+    return s;
+  }, 'deselect');
   showToast('已取消未用嘅 Action 改值/改花（唔會留 token）。', 'crimson');
 }
 
 function actionDamageHealChoices(label, head, amount) {
+  const dmgRed = gameState.turnEffects?.actionDmgReduction || 0;
+  const effDmg = Math.max(0, amount - dmgRed);
+  const noActionHeal = !!gameState.turnEffects?.noActionHeal;
+  const healRed = gameState.turnEffects?.healReduction || 0;
+  const effHeal = noActionHeal ? 0 : Math.max(0, amount - healRed);
   const choices = [];
   gameState.activeMinions.forEach(en => {
     const d = MINION_DEF_MAP[en.minionId];
-    choices.push({ label: `💥 ${amount} → ${d.name} (${Math.max(0, d.hp - en.damage)}/${d.hp}♥)`, cls: 'btn-crimson', fn: () => applyActionDamage({ type: 'minion', uid: en.uid }, amount, label, head) });
+    const mhp = getMinionMaxHp(en);
+    choices.push({ label: `💥 ${effDmg} → ${d.name} (${Math.max(0, mhp - en.damage)}/${mhp}♥)`, cls: 'btn-crimson', fn: () => applyActionDamage({ type: 'minion', uid: en.uid }, effDmg, label, head) });
   });
   const g = gameState.gateStack[getActiveGateIndex(gameState.gateStack)];
   const gd = GATE_DEF_MAP[g.gateBossId];
-  if (g.flippedToBoss) choices.push({ label: `💥 ${amount} → BOSS ${gd.bossName.split(',')[0]} (${Math.max(0, gd.bossHp - g.damage)}/${gd.bossHp}♥)`, cls: 'btn-crimson', fn: () => applyActionDamage({ type: 'boss', uid: g.uid }, amount, label, head) });
+  if (g.flippedToBoss && !g.defeated) choices.push({ label: `💥 ${effDmg} → BOSS ${gd.bossName.split(',')[0]} (${Math.max(0, gd.bossHp - g.damage)}/${gd.bossHp}♥)`, cls: 'btn-crimson', fn: () => applyActionDamage({ type: 'boss', uid: g.uid }, effDmg, label, head) });
   gameState.players.forEach((pl, idx) => {
     const cd = CHAR_DEF_MAP[pl.characterId];
-    choices.push({ label: `♥ Heal ${amount} → ${cd.name} (${Math.max(0, cd.maxHp - pl.damage)}/${cd.maxHp}♥)`, cls: 'btn-dark', fn: () => {
-      mutateState(`⚡ Action ${label}: healed ${cd.name} ${amount}♥`, s => { s.players[idx].damage = Math.max(0, s.players[idx].damage - amount); return s; }, 'heal');
-      showActionPanel(`⚡ Action ${label} 完成`, head + `<br/>✓ 已自動治療 ${cd.name} ${amount}♥（唔過上限）。`);
+    choices.push({ label: `♥ Heal ${effHeal} → ${cd.name} (${Math.max(0, cd.maxHp - pl.damage)}/${cd.maxHp}♥)`, cls: 'btn-dark', fn: () => {
+      mutateState(`⚡ Action ${label}: healed ${cd.name} ${effHeal}♥`, s => { s.players[idx].damage = Math.max(0, s.players[idx].damage - effHeal); return s; }, 'heal');
+      showActionPanel(`⚡ Action ${label} 完成`, head + `<br/>✓ 已自動治療 ${cd.name} ${effHeal}♥${noActionHeal ? '（Kali Weak：今回合 Action 唔可以治療）' : healRed ? `（Devotee Weak：減 ${healRed}♥）` : '（唔過上限）'}。`);
     } });
   });
-  showActionPanel(`⚡ Action ${label} — 揀目標`, head + `<br/>下一步（你揀）：對一個 Enemy 做 ${amount}💥，或治療一個 Character ${amount}♥。㩒掣即自動結算，夠傷會自動擊敗。`, choices);
+  showActionPanel(`⚡ Action ${label} — 揀目標`, head + `<br/>下一步（你揀）：對一個 Enemy 做 ${effDmg}💥${dmgRed ? `（Devotee Strong：減 ${dmgRed}💥）` : ''}，或治療一個 Character ${effHeal}♥。㩒掣即自動結算，夠傷會自動擊敗。`, choices);
 }
 function applyActionDamage(target, amount, label, head) {
-  let note = ''; let defeatedMinion = false;
+  let note = '';
   mutateState(`⚡ Action ${label}: dealt ${amount}💥`, (s) => {
+    const lines = [];
     if (target.type === 'minion') {
       const i = s.activeMinions.findIndex(x => x.uid === target.uid);
       if (i > -1) {
         const en = s.activeMinions[i]; en.damage += amount;
         const d = MINION_DEF_MAP[en.minionId];
-        if (en.damage >= d.hp) { note = `✓ ${d.name} 受 ${amount}💥 並被擊敗，自動結算（入 Discard、獎勵面板揀 BANK/GATE）。`; defeatedMinion = true; }
-        else note = `✓ ${d.name} 受 ${amount}💥，剩 ${d.hp - en.damage}/${d.hp}♥。`;
+        const mhp = getMinionMaxHp(en);
+        if (amount > 0) onMinionDamaged(s, en, amount, lines);
+        if (en.damage >= mhp) { note = `✓ ${d.name} 受 ${amount}💥 並被擊敗，自動結算（入 Discard、獎勵面板揀 BANK/GATE）。`; }
+        else note = `✓ ${d.name} 受 ${amount}💥，剩 ${mhp - en.damage}/${mhp}♥。`;
       }
     } else {
       const g = s.gateStack.find(x => x.uid === target.uid);
@@ -3035,16 +3418,17 @@ function applyActionDamage(target, amount, label, head) {
         else note = `✓ BOSS 受 ${amount}💥，剩 ${d.bossHp - g.damage}/${d.bossHp}♥。`;
       }
     }
-    settleDefeats(s, []);
+    settleDefeats(s, lines);
+    if (lines.length) note += '<br/>' + lines.join('<br/>');
     return s;
   }, 'damage');
   showActionPanel(`⚡ Action ${label} 完成`, head + '<br/>' + note);
   if (pendingEnemyChoices.length) processEnemyChoices();
-  if (gameState.gateStack.every(g => g.defeated)) showToast('🏆 ALL 3 BOSSES DEFEATED — VICTORY!', 'gold');
+  if (gameState.victory) showToast('🏆 ALL 3 BOSSES DEFEATED — VICTORY!', 'gold');
 }
 
 function actionLootDiscardChoices(label, head, remaining) {
-  const hand = getActivePlayer().hand;
+  const hand = gameState.players[gameState.activePlayerIndex].hand;
   if (remaining <= 0 || !hand.length) {
     showActionPanel(`⚡ Action ${label} 完成`, head + `<br/>✓ LOOT 結算完成${remaining > 0 ? '（手牌已空，餘下免棄）' : ''}。`);
     return;
@@ -3052,7 +3436,7 @@ function actionLootDiscardChoices(label, head, remaining) {
   showActionPanel(`⚡ Action ${label} — LOOT 棄牌`, head + `<br/>下一步（你揀）：仲要從手牌棄 ${remaining} 張，㩒邊張棄邊張。`,
     hand.map(c => { const d = SOUL_DEF_MAP[c.cardId]; return { label: `Discard ${d.rank}${SUIT_MAP[d.suit].sym}`, cls: 'btn-dark', fn: () => {
       mutateState(`LOOT: discarded ${d.rank}${SUIT_MAP[d.suit].sym}`, s => {
-        const p = s.players[viewedPlayerIndex]; const i = p.hand.findIndex(x => x.uid === c.uid);
+        const p = s.players[s.activePlayerIndex]; const i = p.hand.findIndex(x => x.uid === c.uid);
         if (i > -1) { const [cc] = p.hand.splice(i, 1); s.discardPile.unshift({ ...cc, tokens: [], selected: false }); }
         return s;
       }, 'slam');
@@ -3065,8 +3449,10 @@ function grantActionStamps(token, count, label, head, what) {
     showActionPanel(`⚡ Action ${label} 完成`, head + '<br/>River 冇卡，改花/改值無對象，效果落空（唔會變成留低嘅 token）。');
     return;
   }
-  mutateState(`⚡ Action ${label}: ${what}`, s => { s.players[viewedPlayerIndex].tokens[token] += count; return s; }, 'token');
-  pendingActionStamps = { token, remaining: count, label };
+  const pIdx = gameState.activePlayerIndex;
+  viewedPlayerIndex = pIdx;
+  mutateState(`⚡ Action ${label}: ${what}`, s => { s.players[pIdx].tokens[token] += count; return s; }, 'token');
+  pendingActionStamps = { token, remaining: count, label, playerIndex: pIdx };
   setStampMode(token);
   showActionPanel(`⚡ Action ${label} — ${what}`, head + `<br/>下一步：撳 River 卡套用（仲要撳 ${count} 次）。套用後上方技能列會即刻重新判斷角色+敵人技能。`);
 }
@@ -3090,9 +3476,21 @@ const STAGE_GUIDE = {
   cleanup:   { title: '4 · Cleanup Phase',   hint: () => '已自動結算 Haunt / 補 Minion / Gate 解鎖。㩒 Next Phase 開新回合。' },
 };
 function updateStageGuide() {
-  const g = STAGE_GUIDE[gameState.phase] || STAGE_GUIDE.deal;
   const t = document.getElementById('stage-guide-title');
   const h = document.getElementById('stage-guide-hint');
+  if (gameState && gameState.victory) {
+    if (t) t.textContent = '🏆 VICTORY — ALL 3 BOSSES DEFEATED!';
+    if (h) h.textContent = '恭喜勝利！可按左上角 Settings 開新局，或按 Undo 回到上一步。';
+    renderRiverSkills();
+    return;
+  }
+  if (gameState && gameState.gameOver) {
+    if (t) t.textContent = '💀 DEFEAT — GAME OVER';
+    if (h) h.textContent = '本局落敗！可按左上角 Settings 開新局，或按 Undo 回到上一步。';
+    renderRiverSkills();
+    return;
+  }
+  const g = STAGE_GUIDE[gameState.phase] || STAGE_GUIDE.deal;
   if (t) t.textContent = g.title;
   if (h) h.textContent = g.hint();
   renderRiverSkills();
@@ -3138,8 +3536,12 @@ function syncHUD() {
   if (gameState.playerCount === 2) {
     pWrap.classList.remove('hidden'); pWrap.classList.add('flex');
     giveBtn.classList.remove('hidden');
-    document.getElementById('btn-p1').className = `${viewedPlayerIndex === 0 ? 'btn-gold' : 'btn-dark'} text-[11px] px-2 py-1 rounded-md font-semibold`;
-    document.getElementById('btn-p2').className = `${viewedPlayerIndex === 1 ? 'btn-gold' : 'btn-dark'} text-[11px] px-2 py-1 rounded-md font-semibold`;
+    const b1 = document.getElementById('btn-p1');
+    const b2 = document.getElementById('btn-p2');
+    b1.textContent = gameState.activePlayerIndex === 0 ? 'P1 ★' : 'P1';
+    b2.textContent = gameState.activePlayerIndex === 1 ? 'P2 ★' : 'P2';
+    b1.className = `${viewedPlayerIndex === 0 ? 'btn-gold' : 'btn-dark'} text-[11px] px-2 py-1 rounded-md font-semibold`;
+    b2.className = `${viewedPlayerIndex === 1 ? 'btn-gold' : 'btn-dark'} text-[11px] px-2 py-1 rounded-md font-semibold`;
   } else {
     pWrap.classList.add('hidden'); giveBtn.classList.add('hidden');
   }
@@ -3205,8 +3607,8 @@ function syncHUD() {
 function _valueCounts(cards) { const m = {}; cards.forEach(c => { m[c.value] = (m[c.value] || 0) + 1; }); return m; }
 function _hasStraight(cards, n) {
   const vals = new Set(cards.map(c => c.value));
-  if (vals.has(14)) vals.add(1); // Ace low: A-2-3-4-5
-  for (let start = 1; start + n - 1 <= 14; start++) {
+  // Rules p.8 & FAQ p.18: Ace is ALWAYS 14 (high); 2 is lowest.
+  for (let start = 2; start + n - 1 <= 14; start++) {
     let ok = true;
     for (let v = start; v < start + n; v++) if (!vals.has(v)) { ok = false; break; }
     if (ok) return true;
@@ -3318,15 +3720,20 @@ function enemyTargets() {
 // player chooses the combination; a single combination applies directly
 // (after target/token choices the effect itself requires).
 function handleApplySkill(abNumber) {
+  if (!gameState || isGameFinished()) { showToast('此局已結束，請按 Undo 或開新局。', 'crimson'); return; }
   // Phase guard (Saejima phase7 verification): Rules p.12 — activating an
   // Ability is a Character Phase action, so skill apply is Character Phase
   // only. (If TAM wants sandbox freedom to apply in any phase, this guard
   // is the one place to relax.)
-  if (!gameState || gameState.phase !== 'character') {
+  if (gameState.phase !== 'character') {
     showToast('技能只可以喺 Character Phase 發動（Rules p.12：Activate 1 Ability）。', 'crimson');
     return;
   }
-  const player = getActivePlayer();
+  if (gameState.playerCount === 2 && viewedPlayerIndex !== gameState.activePlayerIndex) {
+    showToast(`而家係 P${gameState.activePlayerIndex + 1} 嘅回合，請先切去 P${gameState.activePlayerIndex + 1}。`, 'crimson');
+    return;
+  }
+  const player = gameState.players[gameState.activePlayerIndex];
   const charDef = CHAR_DEF_MAP[player.characterId];
   const ab = charDef.abilities.find(a => a.number === abNumber);
   if (!ab) return;
@@ -3366,9 +3773,10 @@ function beginApplySkill(ab, opt) {
   askTarget();
 }
 function executeApplySkill(ab, opt, fx, chosen) {
+  if (!gameState || isGameFinished()) return;
   // Same Character-Phase-only guard as handleApplySkill, in case the phase
   // changed while a combination/target choice panel was open (Rules p.12).
-  if (!gameState || gameState.phase !== 'character') {
+  if (gameState.phase !== 'character') {
     showToast('技能只可以喺 Character Phase 發動（Rules p.12：Activate 1 Ability）。', 'crimson');
     return;
   }
@@ -3378,28 +3786,105 @@ function executeApplySkill(ab, opt, fx, chosen) {
     const p = s.players[s.activePlayerIndex];
     const cd = CHAR_DEF_MAP[p.characterId];
     // Mark used River cards; they stay in River (★USED) until Cleanup.
+    const usedSuits = opt.uids.map(u => s.river.find(x => x.uid === u)).filter(Boolean).map(c => getEffectiveSuit(c));
     opt.uids.forEach(u => { const c = s.river.find(x => x.uid === u); if (c) c.selected = true; });
-    p.penanceOnAbility = ab.number; p.penanceFlipped = false;
     s.abilityUsedTurn = s.turnNumber;
-    lines.push(`用 ${opt.uids.map(cardLabelByUid).join(' ')} 發動 ${ab.name}（${tier.requirement} → ${tier.effect}），已標 ★USED，Penance 放上技能 ${ab.number}。`);
+    const isPretty = !!(s.variants && s.variants.prettyPenance);
+    if (isPretty) {
+      if (!p.abilityPlusMinusTokens) p.abilityPlusMinusTokens = { 1: 0, 2: 0, 3: 0, 4: 0 };
+      const pmPrev = p.abilityPlusMinusTokens[ab.number] || 0;
+      if (pmPrev > 0) {
+        p.damage += pmPrev;
+        const shP = shredFromSoul(s, pmPrev, lines);
+        lines.push(`Pretty Penance：技能 ${ab.number} 原有 ${pmPrev} 個 ±1 token → 受 ${pmPrev} 💥 並 SHRED ${shP.length}。`);
+      }
+      p.abilityPlusMinusTokens[ab.number] = pmPrev + 1;
+      p.penanceOnAbility = null; p.penanceFlipped = false;
+      lines.push(`用 ${opt.uids.map(cardLabelByUid).join(' ')} 發動 ${ab.name}（${tier.requirement} → ${tier.effect}），已標 ★USED，Pretty Penance 放上 1 個 ±1 token（共 ${pmPrev + 1} 個）。`);
+    } else {
+      if (p.penanceOnAbility === ab.number) {
+        p.damage += 1;
+        const shP = shredFromSoul(s, 2, lines);
+        p.penanceFlipped = true;
+        lines.push(`用 ${opt.uids.map(cardLabelByUid).join(' ')} 發動 ${ab.name}（${tier.requirement} → ${tier.effect}），已標 ★USED。`);
+        lines.push(`⚖ Penance 同技能再發動（Rules p.12）：SHRED ${shP.length} 並受 1 💥！`);
+      } else {
+        p.penanceOnAbility = ab.number; p.penanceFlipped = false;
+        lines.push(`用 ${opt.uids.map(cardLabelByUid).join(' ')} 發動 ${ab.name}（${tier.requirement} → ${tier.effect}），已標 ★USED，Penance 放上技能 ${ab.number}。`);
+      }
+    }
+    const ag = s.gateStack[getActiveGateIndex(s.gateStack)];
+    if (ag && ag.flippedToBoss && !ag.defeated && ag.gateBossId === 'G005' && usedSuits.some(su => su === 'clubs' || su === 'spades')) {
+      p.damage += 1;
+      lines.push('Passive ERELIM：技能用咗 ♣/♠，受 1 💥。');
+    }
+    const reqUpper = String(tier.requirement).toUpperCase();
+    const usesSet = ['PAIR', 'TWO PAIRS', '3 OF A KIND', 'THREE OF A KIND', 'FOUR OF A KIND', 'FULL HOUSE'].some(k => reqUpper.includes(k));
+    const dmgToMinion = (en, baseDmg) => {
+      if (baseDmg <= 0) return 0;
+      let d = baseDmg;
+      if (en.minionId === 'MI020' && usesSet) {
+        d = Math.max(0, d - 1);
+        lines.push('Passive CRONE：組對/三條/葫蘆技能對佢少 1 💥。');
+      }
+      if (d > 0) {
+        en.damage += d;
+        lines.push(`${MINION_DEF_MAP[en.minionId].name} 受 ${d} 💥。`);
+        onMinionDamaged(s, en, d, lines);
+      }
+      return d;
+    };
+    const dmgToBoss = (g, baseDmg) => {
+      if (baseDmg <= 0 || !g || !g.flippedToBoss || g.defeated) return 0;
+      const gd = GATE_DEF_MAP[g.gateBossId];
+      let d = baseDmg;
+      if (g.gateBossId === 'G009' && s.shreddedSuit && usedSuits.includes(s.shreddedSuit)) {
+        d = Math.max(0, d - 1);
+        lines.push(`Passive BALTHUS：用咗 ${s.shreddedSuit.toUpperCase()}，對 Boss 少 1 💥。`);
+      } else if (g.gateBossId === 'G010' && (cd.maxHp - p.damage) > (gd.bossHp - g.damage)) {
+        d = Math.max(0, d - 1);
+        lines.push('Passive CALIBAN (Pilgrim)：HP 高過 Boss，對佢少 1 💥。');
+      } else if (g.gateBossId === 'G011' && (cd.maxHp - p.damage) < (gd.bossHp - g.damage)) {
+        d = Math.max(0, d - 1);
+        lines.push('Passive CALIBAN (Captive)：HP 低過 Boss，對佢少 1 💥。');
+      } else if (g.gateBossId === 'G012') {
+        const bossHp = gd.bossHp - g.damage;
+        const higher = s.activeMinions.filter(m => (getMinionMaxHp(m) - m.damage) > bossHp).length;
+        if (higher > 0) {
+          d = Math.max(0, d - higher);
+          lines.push(`Passive CALIBAN (Lost Soul)：${higher} 隻 Minion HP 高過 Boss，少 ${higher} 💥。`);
+        }
+      }
+      if (d > 0) {
+        g.damage += d;
+        lines.push(`BOSS 受 ${d} 💥。`);
+      }
+      return d;
+    };
     const hit = key => {
-      if (key === 'boss') { const g = s.gateStack[getActiveGateIndex(s.gateStack)]; g.damage += fx.dmg; lines.push(`BOSS 受 ${fx.dmg} 💥。`); }
-      else { const en = s.activeMinions.find(x => 'minion:' + x.uid === key); if (en) { en.damage += fx.dmg; lines.push(`${MINION_DEF_MAP[en.minionId].name} 受 ${fx.dmg} 💥。`); } }
+      if (key === 'boss') { dmgToBoss(s.gateStack[getActiveGateIndex(s.gateStack)], fx.dmg); }
+      else { const en = s.activeMinions.find(x => 'minion:' + x.uid === key); if (en) dmgToMinion(en, fx.dmg); }
     };
     if (fx.dmg > 0 && fx.allEnemies) {
-      s.activeMinions.forEach(en => { en.damage += fx.dmg; });
-      const g = s.gateStack[getActiveGateIndex(s.gateStack)];
-      if (g.flippedToBoss && !g.defeated) g.damage += fx.dmg;
-      lines.push(`全體敵人受 ${fx.dmg} 💥。`);
+      s.activeMinions.forEach(en => dmgToMinion(en, fx.dmg));
+      dmgToBoss(s.gateStack[getActiveGateIndex(s.gateStack)], fx.dmg);
     } else if (fx.dmg > 0) {
       if (chosen.targets.length) chosen.targets.forEach(hit);
       else lines.push('⚠ 冇敵人可打，傷害落空。');
     }
-    if (fx.heal > 0) { const before = p.damage; p.damage = Math.max(0, p.damage - fx.heal); lines.push(`HEAL ${before - p.damage} ♥。`); }
+    if (fx.heal > 0) {
+      const effHeal = Math.max(0, fx.heal - (s.turnEffects?.healReduction || 0));
+      const before = p.damage; p.damage = Math.max(0, p.damage - effHeal);
+      lines.push(`HEAL ${before - p.damage} ♥${s.turnEffects?.healReduction ? `（Devotee Weak 減 ${s.turnEffects.healReduction}）` : ''}。`);
+    }
     if (fx.recycle > 0) {
-      const shuf = shuffle(s.lostPile); const rec = shuf.slice(0, fx.recycle);
-      s.lostPile = shuf.slice(fx.recycle); s.discardPile = [...rec.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
-      lines.push(`RECYCLE ${fx.recycle}：${rec.length} 張 Lost → Discard。`);
+      if (s.turnEffects?.noRecycle) {
+        lines.push(`⚠ Keymaker Strong 生效中：今回合唔可以 RECYCLE ${fx.recycle}。`);
+      } else {
+        const shuf = shuffle(s.lostPile); const rec = shuf.slice(0, fx.recycle);
+        s.lostPile = shuf.slice(fx.recycle); s.discardPile = [...rec.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
+        lines.push(`RECYCLE ${fx.recycle}：${rec.length} 張 Lost → Discard。`);
+      }
     }
     if (fx.bank > 0) {
       let banked = 0;
@@ -3422,10 +3907,10 @@ function executeApplySkill(ab, opt, fx, chosen) {
 function resolveRiverDisposition(s, lines) {
   if (!s.river.length) return { used: 0, unused: 0 };
   const used = s.river.filter(c => c.selected).map(c => ({ ...c, tokens: [], selected: false }));
-  const unused = s.river.filter(c => !c.selected).map(c => ({ ...c, tokens: [], selected: false }));
+  const unused = s.river.filter(c => !c.selected);
   s.river = [];
   s.discardPile = [...used, ...s.discardPile];
-  s.lostPile = [...unused, ...s.lostPile];
+  sendToLost(s, unused, lines);
   lines.push(`River 結算（Rules p.12）：${used.length} 張 Used → Discard，${unused.length} 張 Unused → Lost。`);
   return { used: used.length, unused: unused.length };
 }
@@ -3589,9 +4074,10 @@ function describeEntity(ent) {
     title = m.gate.flippedToBoss ? `BOSS: ${m.def.bossName}` : `GATE LV.${m.def.level}: ${m.def.gateName}`;
     desc = m.gate.flippedToBoss ? `Boss HP: ${Math.max(0, m.def.bossHp - m.gate.damage)} / ${m.def.bossHp} · Minion Req: ${m.def.minionReq}` : `Unlock Requirement: ${m.def.unlockRequirement} · Minion Req: ${m.def.minionReq}`;
   } else if (m.zone === 'minion') {
+    const maxHp = getMinionMaxHp(m.enemy);
     img = m.def.image;
     title = `${m.def.name} (${m.def.type})`;
-    desc = `HP: ${Math.max(0, m.def.hp - m.enemy.damage)} / ${m.def.hp} · Haunt Tokens: ${m.enemy.tokens.length}`;
+    desc = `HP: ${Math.max(0, maxHp - m.enemy.damage)} / ${maxHp} · Haunt Tokens: ${m.enemy.tokens.length}`;
   } else if (m.zone === 'character') {
     img = m.player.side === 'infernal' ? m.def.infernalImage : m.def.radiantImage;
     title = `${m.def.name} — ${m.player.side === 'infernal' ? m.def.infernalTitle : m.def.radiantTitle}`;
@@ -3839,6 +4325,7 @@ function bindUI() {
   });
 
   document.getElementById('btn-start-game').onclick = () => {
+    clearTransientUI();
     const diff = document.getElementById('setup-difficulty').value;
     gameState = createNewGame({
       playerCount: setupConfig.playerCount,
@@ -3867,15 +4354,16 @@ function bindUI() {
     const rBtn = document.getElementById('btn-resume-save');
     rBtn.classList.remove('hidden');
     rBtn.onclick = () => {
+      clearTransientUI();
       gameState = saved;
-      viewedPlayerIndex = 0;
+      viewedPlayerIndex = gameState.activePlayerIndex || 0;
       document.getElementById('setup-modal').classList.add('hidden');
       document.getElementById('hud').classList.remove('hidden');
       document.getElementById('btn-close-setup').classList.remove('hidden');
       SFX.select();
       syncAll();
       showToast('Resumed saved 3D table');
-      if (gameState.phase === 'deal' && !gameState.river.length) startTurnAuto();
+      if (gameState.phase === 'deal' && !gameState.river.length && !isGameFinished()) startTurnAuto();
     };
   }
 
@@ -3916,24 +4404,30 @@ function bindUI() {
   };
 
   // River resolve (manual dock buttons removed per TAM B8)
-  document.getElementById('btn-resolve-river').onclick = handleResolveRiver;
-  document.getElementById('btn-clear-sel').onclick = () => mutateState(null, s => { s.river.forEach(c => c.selected = false); return s; }, 'deselect');
-  document.getElementById('btn-discard-revealed').onclick = () => mutateState('Discarded remaining Revealed cards', s => {
-    s.discardPile = [...s.revealedTray.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
-    s.revealedTray = [];
-    return s;
-  }, 'slam');
+  document.getElementById('btn-resolve-river').onclick = () => { if (!isGameFinished()) handleResolveRiver(); };
+  document.getElementById('btn-clear-sel').onclick = () => { if (!isGameFinished()) mutateState(null, s => { s.river.forEach(c => c.selected = false); return s; }, 'deselect'); };
+  document.getElementById('btn-discard-revealed').onclick = () => {
+    if (isGameFinished()) return;
+    mutateState('Discarded remaining Revealed cards', s => {
+      s.discardPile = [...s.revealedTray.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
+      s.revealedTray = [];
+      return s;
+    }, 'slam');
+  };
 
   // Character Controls
-  document.getElementById('btn-flip-char').onclick = () => mutateState('Flipped Character side', s => {
-    const p = s.players[viewedPlayerIndex];
-    p.side = p.side === 'radiant' ? 'infernal' : 'radiant';
-    return s;
-  }, 'bossFlip');
-  document.getElementById('btn-hp-minus').onclick = () => { mutateState('Character took 1 💥', s => { s.players[viewedPlayerIndex].damage += 1; settleDefeats(s, []); return s; }, 'damage'); if (pendingEnemyChoices.length) processEnemyChoices(); };
-  document.getElementById('btn-hp-plus').onclick = () => mutateState('Character healed 1 ♥', s => { s.players[viewedPlayerIndex].damage = Math.max(0, s.players[viewedPlayerIndex].damage - 1); return s; }, 'heal');
+  document.getElementById('btn-flip-char').onclick = () => {
+    if (isGameFinished()) return;
+    mutateState('Flipped Character side', s => {
+      const p = s.players[viewedPlayerIndex];
+      p.side = p.side === 'radiant' ? 'infernal' : 'radiant';
+      return s;
+    }, 'bossFlip');
+  };
+  document.getElementById('btn-hp-minus').onclick = () => { if (isGameFinished()) return; mutateState('Character took 1 💥', s => { s.players[viewedPlayerIndex].damage += 1; settleDefeats(s, []); return s; }, 'damage'); if (pendingEnemyChoices.length) processEnemyChoices(); };
+  document.getElementById('btn-hp-plus').onclick = () => { if (isGameFinished()) return; mutateState('Character healed 1 ♥', s => { s.players[viewedPlayerIndex].damage = Math.max(0, s.players[viewedPlayerIndex].damage - 1); return s; }, 'heal'); };
   document.getElementById('btn-discard-bank').onclick = () => {
-    if (!getActivePlayer().bank.length) return;
+    if (isGameFinished() || !getActivePlayer().bank.length) return;
     mutateState('Discarded entire Bank', s => {
       const p = s.players[viewedPlayerIndex];
       s.discardPile = [...p.bank.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile];
