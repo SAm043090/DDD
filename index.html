@@ -15,6 +15,49 @@
       overflow: hidden; background: #0c080a; color: #f5efe6;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
     }
+
+    /* iMac / large-screen pass (Kasuga phase 1): readable HUD at 24-27 inch, keyboard focus */
+    button:focus-visible { outline: 2px solid #f4cc7b; outline-offset: 2px; }
+    @media (min-width: 1600px) {
+      #hud .text-\[10px\] { font-size: 12px !important; }
+      #hud .text-\[11px\] { font-size: 13px !important; }
+      #hud .text-xs { font-size: 14px !important; }
+      #hud button { min-height: 34px; }
+      #context-menu { min-width: 240px; max-width: 320px; }
+    }
+    @media (min-width: 2200px) {
+      #hud .text-\[10px\] { font-size: 13px !important; }
+      #hud .text-\[11px\] { font-size: 14px !important; }
+      #hud .text-xs { font-size: 15px !important; }
+    }
+
+    /* Right-column layout for iMac / large screens (phase 2 completion):
+       side panels stack in one right column; 3D table keeps the left area.
+       Below 1280px the original scattered HUD layout is unchanged. */
+    @media (min-width: 1280px) {
+      #hud-topbar { right: 342px; }
+      #stage-guide { left: calc((100vw - 332px) / 2); }
+      #toast-wrap { left: calc((100vw - 332px) / 2); }
+      /* All side panels live in one scrollable right column (JS moves them
+         into #right-column at >=1280px and restores them below it):
+         dock, character, Bank, Abilities (permanent), hover inspector. */
+      #right-column {
+        position: fixed; right: 10px; top: 64px; bottom: 10px; width: 322px;
+        display: flex; flex-direction: column; gap: 8px;
+        overflow-y: auto; padding-right: 2px; pointer-events: auto;
+      }
+      #right-column > * {
+        position: relative !important; left: auto !important; right: auto !important;
+        top: auto !important; bottom: auto !important;
+        width: 100% !important; max-width: none !important; flex-shrink: 0;
+      }
+      #right-column #abilities-drawer {
+        transform: none !important; max-height: 42vh;
+      }
+      #right-column #panel-inspector { display: flex; }
+      #btn-close-abilities { display: none; }
+    }
+    #panel-inspector { display: none; }
     .font-display { font-family: 'Cinzel', Georgia, serif; }
     #canvas-container {
       position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
@@ -110,7 +153,7 @@
   <!-- Main HUD Overlay -->
   <div id="hud" class="hud-layer hidden">
     <!-- Top Bar: Master Duel / LoR Style -->
-    <div class="hud-interactive fixed top-2 left-2 right-2 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl glass-dark">
+    <div id="hud-topbar" class="hud-interactive fixed top-2 left-2 right-2 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl glass-dark">
       <div class="flex items-center gap-2.5">
         <div class="flex items-center gap-1.5">
           <span class="font-display text-sm sm:text-base font-bold tracking-wider text-amber-300">DRAWING DEAD</span>
@@ -156,6 +199,12 @@
       </div>
     </div>
 
+    <!-- Stage Guidance (current phase + next action) -->
+    <div id="stage-guide" class="hud-interactive fixed top-[4.25rem] left-1/2 -translate-x-1/2 z-20 max-w-[92vw] px-4 py-2 rounded-xl glass-dark border border-amber-500/40 text-center pointer-events-none">
+      <div id="stage-guide-title" class="font-display text-sm font-bold tracking-wide text-amber-300">1 · Deal Phase</div>
+      <div id="stage-guide-hint" class="text-xs text-amber-100/90 mt-0.5">Deal 6 Soul Cards into the River (side panel), then press Next.</div>
+    </div>
+
     <!-- Token Stamp Mode Banner -->
     <div id="stamp-banner" class="hud-interactive hidden fixed top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full glass-dark border-amber-400 gold-glow flex items-center gap-3 text-xs font-semibold text-amber-200">
       <span id="stamp-banner-text">Click any 3D River card or Enemy to stamp token</span>
@@ -163,7 +212,7 @@
     </div>
 
     <!-- Left Quick Deck & Arena Actions Dock -->
-    <div class="hud-interactive fixed left-2 top-16 flex flex-col gap-1.5 w-32 sm:w-36">
+    <div id="panel-dock" class="hud-interactive fixed left-2 top-16 flex flex-col gap-1.5 w-32 sm:w-36 scrollbar-thin">
       <div class="glass-dark rounded-xl p-2 flex flex-col gap-1.5">
         <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300/80 flex items-center justify-between">
           <span>Soul Deck</span>
@@ -220,7 +269,7 @@
     </div>
 
     <!-- Bottom-Left: Character HP & Token Stash -->
-    <div class="hud-interactive fixed bottom-2 left-2 glass-dark rounded-xl p-2.5 w-60 sm:w-64 flex flex-col gap-2">
+    <div id="panel-char" class="hud-interactive fixed bottom-2 left-2 glass-dark rounded-xl p-2.5 w-60 sm:w-64 flex flex-col gap-2">
       <div class="flex items-center justify-between">
         <div>
           <div class="flex items-center gap-1.5">
@@ -253,7 +302,7 @@
     </div>
 
     <!-- Bottom-Right: Bank Quick Bar & Camera Hint -->
-    <div class="hud-interactive fixed bottom-2 right-2 glass-dark rounded-xl p-2 flex flex-col gap-1.5 max-w-[190px]">
+    <div id="panel-bank" class="hud-interactive fixed bottom-2 right-2 glass-dark rounded-xl p-2 flex flex-col gap-1.5 max-w-[190px]">
       <div class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-amber-300/90">
         <span>Bank (<span id="hud-bank-count">0</span>/3)</span>
         <button id="btn-discard-bank" class="text-[10px] text-rose-300 hover:underline font-normal">Discard All</button>
@@ -285,6 +334,15 @@
         <button id="btn-close-abilities" class="btn-dark p-1 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <div id="abilities-content" class="flex-1 overflow-y-auto scrollbar-thin pr-1 flex flex-col gap-2.5"></div>
+    </div>
+
+    <!-- Hover Inspector (right column, >=1280px): details of hovered card/entity -->
+    <div id="panel-inspector" class="hud-interactive glass-dark rounded-2xl p-3 flex-col gap-2">
+      <div class="flex items-center gap-2 pb-2 border-b border-amber-500/20">
+        <i data-lucide="scan-eye" class="w-4 h-4 text-amber-300"></i>
+        <h2 class="font-display text-sm font-bold text-amber-200">Inspector</h2>
+      </div>
+      <div id="inspector-body" class="text-[11px] text-amber-100/60 leading-snug">Hover a card or deck on the table to inspect it here. Right-click still opens the full inspector.</div>
     </div>
   </div>
 
@@ -925,10 +983,13 @@ const interactables = [];     // meshes for raycasting
 const CARD_W = 1.68, CARD_H = 2.42, CARD_D = 0.045;
 const cardBoxGeo = new THREE.BoxGeometry(CARD_W, CARD_D, CARD_H);
 const glowPlaneGeo = new THREE.PlaneGeometry(CARD_W + 0.24, CARD_H + 0.24);
+// Landscape boards (Gate/Boss, Minion): swap width/depth so art is not stretched
+const landscapeBoxGeo = new THREE.BoxGeometry(CARD_H, CARD_D, CARD_W);
+const landscapeGlowGeo = new THREE.PlaneGeometry(CARD_H + 0.24, CARD_W + 0.24);
 const chipGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.06, 20);
 const edgeMat = new THREE.MeshStandardMaterial({ color: 0xc9a35e, roughness: 0.35, metalness: 0.6 });
 
-function createCardEntity(key, frontUrl, backUrl, fallbackTitle, fallbackSub, accent, scaleMult = 1.0) {
+function createCardEntity(key, frontUrl, backUrl, fallbackTitle, fallbackSub, accent, scaleMult = 1.0, landscape = false) {
   const group = new THREE.Group();
   const frontTex = getCardTexture(frontUrl, fallbackTitle, fallbackSub, accent);
   const backTex = getCardTexture(backUrl, 'DRAWING DEAD', '', '#9c6a24');
@@ -936,7 +997,7 @@ function createCardEntity(key, frontUrl, backUrl, fallbackTitle, fallbackSub, ac
   const frontMat = new THREE.MeshStandardMaterial({ map: frontTex, roughness: 0.32, metalness: 0.14 });
   const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.42, metalness: 0.18 });
   // BoxGeometry material order: +x, -x, +y (top/front), -y (bottom/back), +z, -z
-  const mesh = new THREE.Mesh(cardBoxGeo, [edgeMat, edgeMat, frontMat, backMat, edgeMat, edgeMat]);
+  const mesh = new THREE.Mesh(landscape ? landscapeBoxGeo : cardBoxGeo, [edgeMat, edgeMat, frontMat, backMat, edgeMat, edgeMat]);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.userData = { entityKey: key };
@@ -946,7 +1007,7 @@ function createCardEntity(key, frontUrl, backUrl, fallbackTitle, fallbackSub, ac
   const glowMat = new THREE.MeshBasicMaterial({
     color: 0xf6c453, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
   });
-  const glowMesh = new THREE.Mesh(glowPlaneGeo, glowMat);
+  const glowMesh = new THREE.Mesh(landscape ? landscapeGlowGeo : glowPlaneGeo, glowMat);
   glowMesh.rotation.x = -Math.PI / 2;
   glowMesh.position.y = -0.03;
   group.add(glowMesh);
@@ -1162,7 +1223,7 @@ function sync3DScene() {
     activeKeys.add(key);
     let ent = cardMeshes.get(key);
     if (!ent) {
-      ent = createCardEntity(key, gateDef.gateImage, gateDef.bossImage, gateDef.gateName, `LV ${gateDef.level}`, '#f59e0b', 1.28);
+      ent = createCardEntity(key, gateDef.gateImage, gateDef.bossImage, gateDef.gateName, `LV ${gateDef.level}`, '#f59e0b', 1.28, true);
       ent.group.position.set(5.8, 2.5, -5.0);
     }
     // Front (+Y) = Gate, Back (-Y) = Boss
@@ -1209,10 +1270,10 @@ function sync3DScene() {
     const def = MINION_DEF_MAP[enemy.minionId];
     let ent = cardMeshes.get(key);
     if (!ent) {
-      ent = createCardEntity(key, def.image, MINION_BACK_URL, def.name, `${def.type} · ${def.hp}HP`, '#e11d48', 1.05);
+      ent = createCardEntity(key, def.image, MINION_BACK_URL, def.name, `${def.type} · ${def.hp}HP`, '#e11d48', 1.05, true);
       ent.group.position.set(-6.4, 1.5, -5.0); // Fly from Minion Deck
     }
-    const spacing = Math.min(2.35, 8.2 / Math.max(1, mCount));
+    const spacing = Math.min(3.1, 10.5 / Math.max(1, mCount));
     const x = -1.2 + (i - (mCount - 1) / 2) * spacing;
     ent.targetPos.set(x, 0.32, -4.85);
     ent.targetRot.set(0.28, 0, 0);
@@ -1438,6 +1499,7 @@ function animate() {
     const hits = raycaster.intersectObjects(interactables, false);
     const hitObj = hits.length ? hits[0].object : null;
     hoveredEntity = hitObj ? (hitObj.userData.entityKey ? cardMeshes.get(hitObj.userData.entityKey) : deckMeshes[hitObj.userData.deckId]) : null;
+    updateHoverInspector(hoveredEntity);
     const cont = document.getElementById('canvas-container');
     if (stampModeToken) {
       cont.classList.add('stamp-mode'); cont.classList.remove('pointer');
@@ -1447,6 +1509,7 @@ function animate() {
     }
   } else {
     hoveredEntity = null;
+    updateHoverInspector(null);
   }
 
   // Animate every 3D card smoothly (Balatro hover lift + spring lerp + idle float)
@@ -1627,41 +1690,51 @@ function handle3DClick(clientX, clientY, isRightClick) {
 // ============================================================================
 // 8. GAME ACTIONS (Full Parity with Original Drawing Dead App)
 // ============================================================================
+// Draw n from Soul Deck; if deck runs out mid-draw, auto-reshuffle Discard
+// (cleaned) into the deck and continue. Lost Pile is never reshuffled.
+function drawFromSoul(s, n) {
+  const drawn = [];
+  while (drawn.length < n) {
+    if (!s.soulDeck.length) {
+      if (!s.discardPile.length) break;
+      s.soulDeck = shuffle(s.discardPile.map(c => ({ ...c, tokens: [], selected: false })));
+      s.discardPile = [];
+      drawn.reshuffled = true;
+    }
+    drawn.push(s.soulDeck.shift());
+  }
+  return drawn;
+}
+function soulAvailable() { return gameState.soulDeck.length + gameState.discardPile.length; }
+
 function handleDealToRiver(n) {
-  if (!gameState.soulDeck.length) { showToast('Soul Deck is empty! Reshuffle Discard.', 'crimson'); return; }
-  mutateState(`Dealt ${Math.min(n, gameState.soulDeck.length)} card(s) to River`, (s) => {
-    const drawn = s.soulDeck.slice(0, n);
-    s.soulDeck = s.soulDeck.slice(n);
-    s.river.push(...drawn);
+  if (!soulAvailable()) { showToast('Soul Deck + Discard empty — only Lost Pile remains!', 'crimson'); return; }
+  mutateState(`Dealt ${Math.min(n, soulAvailable())} card(s) to River`, (s) => {
+    s.river.push(...drawFromSoul(s, n));
     return s;
   }, 'deal');
 }
 
 function handleDrawToHand(n) {
-  if (!gameState.soulDeck.length) { showToast('Soul Deck is empty!', 'crimson'); return; }
-  mutateState(`P${viewedPlayerIndex + 1} drew ${Math.min(n, gameState.soulDeck.length)} card(s)`, (s) => {
-    const drawn = s.soulDeck.slice(0, n);
-    s.soulDeck = s.soulDeck.slice(n);
-    s.players[viewedPlayerIndex].hand.push(...drawn);
+  if (!soulAvailable()) { showToast('Soul Deck + Discard empty — only Lost Pile remains!', 'crimson'); return; }
+  mutateState(`P${viewedPlayerIndex + 1} drew ${Math.min(n, soulAvailable())} card(s)`, (s) => {
+    s.players[viewedPlayerIndex].hand.push(...drawFromSoul(s, n));
     return s;
   }, 'deal');
 }
 
 function handleRevealSoulCards(n) {
-  if (!gameState.soulDeck.length) { showToast('Soul Deck is empty!', 'crimson'); return; }
-  mutateState(`Revealed top ${Math.min(n, gameState.soulDeck.length)} Soul Card(s)`, (s) => {
-    const drawn = s.soulDeck.slice(0, n);
-    s.soulDeck = s.soulDeck.slice(n);
-    s.revealedTray.push(...drawn);
+  if (!soulAvailable()) { showToast('Soul Deck + Discard empty — only Lost Pile remains!', 'crimson'); return; }
+  mutateState(`Revealed top ${Math.min(n, soulAvailable())} Soul Card(s)`, (s) => {
+    s.revealedTray.push(...drawFromSoul(s, n));
     return s;
   }, 'deal');
 }
 
 function handleShredSoulCards(n = 1) {
-  if (!gameState.soulDeck.length) { showToast('Soul Deck is empty!', 'crimson'); return; }
+  if (!soulAvailable()) { showToast('Soul Deck + Discard empty — only Lost Pile remains!', 'crimson'); return; }
   mutateState(`Shredded ${n} card(s) to Lost Pile`, (s) => {
-    const shredded = s.soulDeck.slice(0, n).map(c => ({ ...c, tokens: [], selected: false }));
-    s.soulDeck = s.soulDeck.slice(n);
+    const shredded = drawFromSoul(s, n).map(c => ({ ...c, tokens: [], selected: false }));
     s.lostPile = [...shredded, ...s.lostPile];
     return s;
   }, 'shred');
@@ -1769,11 +1842,12 @@ function handleMoveCard(fromZone, cardUid, toZone, extra = {}) {
 }
 
 function handleSwapRiverWithDeckTop(cardUid) {
-  if (!gameState.soulDeck.length) { showToast('Soul Deck is empty!', 'crimson'); return; }
+  if (!soulAvailable()) { showToast('Soul Deck + Discard empty!', 'crimson'); return; }
   mutateState('Swapped River card with Soul Deck top', (s) => {
     const idx = s.river.findIndex(c => c.uid === cardUid);
-    if (idx === -1 || !s.soulDeck.length) return s;
-    const top = s.soulDeck.shift();
+    if (idx === -1) return s;
+    const top = drawFromSoul(s, 1)[0];
+    if (!top) return s;
     const old = { ...s.river[idx], tokens: [], selected: false };
     s.river[idx] = top;
     s.discardPile.unshift(old);
@@ -1783,6 +1857,7 @@ function handleSwapRiverWithDeckTop(cardUid) {
 }
 
 function handleApplyTokenToRiver(cardUid, token, fromStash = true) {
+  if (fromStash && (gameState.players[viewedPlayerIndex].tokens[token] || 0) <= 0) { showToast(`No ${TOKEN_META[token].label} tokens left!`, 'crimson'); setStampMode(null); return; }
   mutateState(`Stamped ${TOKEN_META[token].label} onto River card`, (s) => {
     const p = s.players[viewedPlayerIndex];
     if (fromStash && p.tokens[token] > 0) p.tokens[token]--;
@@ -1847,6 +1922,7 @@ function handleReturnMinionToDeck(enemyUid) {
 }
 
 function handleAddMinionToken(enemyUid, token) {
+  if ((gameState.players[viewedPlayerIndex].tokens[token] || 0) <= 0) { showToast(`No ${TOKEN_META[token].label} tokens left!`, 'crimson'); setStampMode(null); return; }
   mutateState(`Haunted Minion with ${TOKEN_META[token].label}`, (s) => {
     const p = s.players[viewedPlayerIndex];
     if (p.tokens[token] > 0) p.tokens[token]--;
@@ -1885,6 +1961,7 @@ function handleAdjustBossDamage(gateUid, delta) {
 }
 
 function handleAddBossToken(gateUid, token) {
+  if ((gameState.players[viewedPlayerIndex].tokens[token] || 0) <= 0) { showToast(`No ${TOKEN_META[token].label} tokens left!`, 'crimson'); setStampMode(null); return; }
   mutateState(`Placed ${TOKEN_META[token].label} on Boss`, (s) => {
     const p = s.players[viewedPlayerIndex];
     if (p.tokens[token] > 0) p.tokens[token]--;
@@ -1911,6 +1988,7 @@ function handleAdvanceGate(gateUid) {
 // 9. HUD, CONTEXT MENU, ABILITIES DRAWER & MODALS RENDERING
 // ============================================================================
 function setStampMode(token) {
+  if (token && gameState && (gameState.players[viewedPlayerIndex].tokens[token] || 0) <= 0) { showToast(`No ${TOKEN_META[token].label} tokens — gain one first (+ button)`, 'crimson'); token = null; }
   stampModeToken = token;
   const banner = document.getElementById('stamp-banner');
   if (token) {
@@ -2040,6 +2118,20 @@ function openCardContextMenu(ent, x, y) {
   menu.style.top = `${py}px`;
 }
 
+const STAGE_GUIDE = {
+  deal:      { title: '1 · Deal Phase',      hint: () => gameState.river.length >= 6 ? 'River is full (6). Press Next (Space) → Enemy Phase.' : `Deal ${6 - gameState.river.length} more Soul Card(s) into the River — Deal 6 button, side panel.` },
+  enemy:     { title: '2 · Enemy Phase',     hint: () => 'Boss acts first, then Minions (Strong ability if River meets it, else Weak). Apply damage, then Next (Space).' },
+  character: { title: '3 · Character Phase', hint: () => { const h = getActivePlayer().hand.length; return h < 3 ? `Draw ${3 - h} more card(s) — Draw 3 button (D).` : 'Play 1 to River, 1 for Action, 1 to Gate/Bank. Select River cards, activate 1 Ability, then Resolve River.'; } },
+  cleanup:   { title: '4 · Cleanup Phase',   hint: () => 'Reveal Minions to meet the Gate/Boss requirement. Gate unlocked? Flip it to Boss. Then Next (Space) for a new Turn.' },
+};
+function updateStageGuide() {
+  const g = STAGE_GUIDE[gameState.phase] || STAGE_GUIDE.deal;
+  const t = document.getElementById('stage-guide-title');
+  const h = document.getElementById('stage-guide-hint');
+  if (t) t.textContent = g.title;
+  if (h) h.textContent = g.hint();
+}
+
 function syncHUD() {
   if (!gameState) return;
   const activeGateIdx = getActiveGateIndex(gameState.gateStack);
@@ -2049,6 +2141,7 @@ function syncHUD() {
 
   document.getElementById('hud-turn-badge').textContent = `Turn ${gameState.turnNumber} · Gate ${activeGateIdx + 1}/3`;
   document.querySelectorAll('.phase-pill').forEach(b => b.classList.toggle('active', b.dataset.phase === gameState.phase));
+  updateStageGuide();
 
   // 2P switcher
   const pWrap = document.getElementById('player-switch-wrap');
@@ -2234,6 +2327,7 @@ function renderAbilitiesDrawer() {
 
 let abilitiesOpen = false;
 function toggleAbilitiesDrawer(force = null) {
+  if (window.matchMedia('(min-width: 1280px)').matches) { abilitiesOpen = true; return; } // permanent in right column
   abilitiesOpen = force !== null ? force : !abilitiesOpen;
   document.getElementById('abilities-drawer').style.transform = abilitiesOpen ? 'translateX(0)' : 'translateX(115%)';
 }
@@ -2245,8 +2339,19 @@ function openModal(title, bodyHtml) {
   document.getElementById('generic-modal').classList.remove('hidden');
 }
 function closeModal() { document.getElementById('generic-modal').classList.add('hidden'); }
+function isAnyModalOpen() {
+  return ['generic-modal', 'setup-modal'].some(id => {
+    const el = document.getElementById(id);
+    return el && !el.classList.contains('hidden');
+  });
+}
 
-function openInspectModal(ent) {
+function describeEntity(ent) {
+  if (!ent) return null;
+  if (!ent.meta) { // deck stack
+    const counts = gameState ? { soul: gameState.soulDeck.length, discard: gameState.discardPile.length, lost: gameState.lostPile.length, minion: gameState.minionDeck.length } : {};
+    return { img: ent.topUrl, title: ent.label || 'Deck', desc: `${counts[ent.id] ?? '?'} cards` };
+  }
   const m = ent.meta;
   let img = ent.frontUrl, title = 'Card Inspector', desc = '';
   if (m.zone === 'gate') {
@@ -2266,6 +2371,69 @@ function openInspectModal(ent) {
     title = `${m.def.rank} of ${m.def.suit.toUpperCase()} (${m.def.alignment.toUpperCase()})`;
     desc = `Action: ${m.def.actionText}`;
   }
+  return { img, title, desc };
+}
+
+let lastInspectedKey = null;
+function updateHoverInspector(ent) {
+  const key = ent ? (ent.key || ('deck:' + ent.id)) : null;
+  if (key === lastInspectedKey) return;
+  lastInspectedKey = key;
+  const body = document.getElementById('inspector-body');
+  if (!body) return;
+  const d = describeEntity(ent);
+  if (!d) {
+    body.innerHTML = 'Hover a card or deck on the table to inspect it here. Right-click still opens the full inspector.';
+    return;
+  }
+  body.innerHTML = `
+    <div class="flex gap-2.5">
+      <img src="${d.img}" alt="${d.title}" class="w-20 rounded-lg border border-amber-400/40 shadow-lg self-start" />
+      <div class="flex-1 min-w-0">
+        <div class="text-xs font-bold text-amber-200 leading-snug">${d.title}</div>
+        <div class="text-[11px] text-amber-100/85 leading-snug mt-1">${d.desc}</div>
+      </div>
+    </div>`;
+}
+
+// Right column (>=1280px): dock, character, Bank, Abilities (permanent),
+// hover inspector stacked in one scrollable column; restored below 1280px.
+const RIGHT_COLUMN_IDS = ['panel-dock', 'panel-char', 'panel-bank', 'abilities-drawer', 'panel-inspector'];
+const rightColumnMQ = window.matchMedia('(min-width: 1280px)');
+let rightColumnHomes = null;
+function layoutRightColumn() {
+  const hud = document.getElementById('hud');
+  if (!hud) return;
+  if (rightColumnMQ.matches) {
+    let col = document.getElementById('right-column');
+    if (!col) {
+      col = document.createElement('div');
+      col.id = 'right-column';
+      col.className = 'hud-interactive scrollbar-thin';
+      hud.appendChild(col);
+    }
+    if (!rightColumnHomes) {
+      rightColumnHomes = RIGHT_COLUMN_IDS.map(id => {
+        const el = document.getElementById(id);
+        const marker = document.createComment('home:' + id);
+        el.parentNode.insertBefore(marker, el);
+        return { el, marker };
+      });
+    }
+    RIGHT_COLUMN_IDS.forEach(id => col.appendChild(document.getElementById(id)));
+    abilitiesOpen = true; // permanent in right column
+  } else if (rightColumnHomes) {
+    rightColumnHomes.forEach(({ el, marker }) => marker.parentNode.insertBefore(el, marker.nextSibling));
+    rightColumnHomes = null;
+    const col = document.getElementById('right-column');
+    if (col) col.remove();
+    toggleAbilitiesDrawer(false);
+  }
+}
+rightColumnMQ.addEventListener('change', layoutRightColumn);
+
+function openInspectModal(ent) {
+  const { img, title, desc } = describeEntity(ent);
   openModal(title, `
     <div class="flex flex-col sm:flex-row items-center gap-5">
       <img src="${img}" alt="${title}" class="w-60 sm:w-72 rounded-xl border-2 border-amber-400/50 shadow-2xl" />
@@ -2516,6 +2684,7 @@ function bindUI() {
     showToast(`Camera: ${CAM_PRESETS[cameraPreset].name}`);
   };
   document.getElementById('btn-abilities-toggle').onclick = () => toggleAbilitiesDrawer();
+  layoutRightColumn();
   document.getElementById('btn-close-abilities').onclick = () => toggleAbilitiesDrawer(false);
   document.getElementById('btn-piles').onclick = () => openPileModal('discard');
   document.getElementById('btn-rules').onclick = openRulesModal;
@@ -2583,7 +2752,22 @@ function bindUI() {
   document.getElementById('modal-close').onclick = closeModal;
   document.getElementById('generic-modal').addEventListener('click', (e) => { if (e.target.id === 'generic-modal') closeModal(); });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { setStampMode(null); closeContextMenu(); closeModal(); }
+    if (e.key === 'Escape') { setStampMode(null); closeContextMenu(); closeModal(); return; }
+    // Shortcuts must not fire while a modal is open (Space/d/c/u/a/l/? would
+    // otherwise act on the table behind the Inspector/Piles/Rules/Log/Setup).
+    if (isAnyModalOpen()) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const click = (id) => { const el = document.getElementById(id); if (el && !el.disabled) el.click(); };
+    const k = e.key.toLowerCase();
+    if (k === ' ' || k === 'n') { e.preventDefault(); click('btn-next-phase'); }
+    else if (k === 'd') click('btn-draw-3');
+    else if (k === 'c') click('btn-camera');
+    else if (k === 'u' || (k === 'z')) click('btn-undo');
+    else if (k === 'a') click('btn-abilities-toggle');
+    else if (k === 'l') click('btn-log');
+    else if (k === '?') click('btn-rules');
   });
 }
 
