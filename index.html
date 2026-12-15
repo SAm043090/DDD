@@ -58,6 +58,11 @@
       #btn-close-abilities { display: none; }
     }
     #panel-inspector { display: none; }
+    /* Phase 4: River-ready skill highlight + action explanation panel */
+    .ability-ready { border-color: rgba(52,211,153,.85) !important; box-shadow: 0 0 16px rgba(52,211,153,.35), inset 0 0 10px rgba(52,211,153,.12); }
+    .tier-ready { background: rgba(52,211,153,.18) !important; outline: 1px solid rgba(52,211,153,.55); }
+    #panel-action { left: 50%; transform: translateX(-50%); }
+    @media (min-width: 1280px) { #panel-action { left: calc((100vw - 332px) / 2); } }
     .font-display { font-family: 'Cinzel', Georgia, serif; }
     #canvas-container {
       position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
@@ -311,6 +316,16 @@
       <div class="text-[10px] text-amber-100/60 leading-snug">
         Click 3D cards to play/select · Right-click to inspect · Drag table to tilt
       </div>
+    </div>
+
+    <!-- Action explanation / choice panel (phase 4): what was auto-resolved, what to choose next -->
+    <div id="panel-action" class="hud-interactive hidden fixed bottom-24 z-30 w-[min(560px,94vw)] glass-dark rounded-2xl p-3.5 border-emerald-400/50 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div id="action-title" class="text-sm font-bold text-emerald-300">⚡ Action</div>
+        <button id="btn-close-action" class="btn-dark p-1 rounded-lg text-xs" title="Close">✕</button>
+      </div>
+      <div id="action-body" class="text-xs text-amber-100/90 leading-relaxed mt-1"></div>
+      <div id="action-choices" class="flex flex-wrap gap-1.5 mt-2.5"></div>
     </div>
 
     <!-- Contextual 3D Card Action Popover (anchored near clicked card) -->
@@ -1119,7 +1134,7 @@ function initThree() {
   scene.add(keyLight);
 
   const bossLight = new THREE.PointLight(0xff4d4d, 1.4, 22);
-  bossLight.position.set(5.5, 4.5, -5.8);
+  bossLight.position.set(4.85, 4.5, -5.8);
   scene.add(bossLight);
 
   const soulLight = new THREE.PointLight(0x60a5fa, 0.9, 18);
@@ -1137,19 +1152,19 @@ function initThree() {
   scene.add(tableMesh);
 
   // Brass Gate Pedestal on Far-Right
-  const pedGeo = new THREE.CylinderGeometry(1.75, 2.0, 0.22, 6);
+  const pedGeo = new THREE.CylinderGeometry(2.3, 2.55, 0.22, 6);
   const pedMat = new THREE.MeshStandardMaterial({ color: 0x2b1819, roughness: 0.4, metalness: 0.55 });
   const ped = new THREE.Mesh(pedGeo, pedMat);
-  ped.position.set(5.8, 0.11, -5.0);
+  ped.position.set(4.85, 0.11, -4.85);
   ped.receiveShadow = true;
   scene.add(ped);
 
   const pedRing = new THREE.Mesh(
-    new THREE.RingGeometry(1.78, 1.96, 6),
+    new THREE.RingGeometry(2.33, 2.52, 6),
     new THREE.MeshBasicMaterial({ color: 0xd99b38, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
   );
   pedRing.rotation.x = -Math.PI / 2;
-  pedRing.position.set(5.8, 0.23, -5.0);
+  pedRing.position.set(4.85, 0.23, -4.85);
   scene.add(pedRing);
 
   // Create 4 Physical Deck Stacks
@@ -1224,8 +1239,8 @@ function sync3DScene() {
     activeKeys.add(key);
     let ent = cardMeshes.get(key);
     if (!ent) {
-      ent = createCardEntity(key, gateDef.gateImage, gateDef.bossImage, gateDef.gateName, `LV ${gateDef.level}`, '#f59e0b', 1.38, true);
-      ent.group.position.set(5.3, 2.5, -5.0);
+      ent = createCardEntity(key, gateDef.gateImage, gateDef.bossImage, gateDef.gateName, `LV ${gateDef.level}`, '#f59e0b', 1.8, true);
+      ent.group.position.set(4.85, 2.5, -4.85);
     }
     // Front (+Y) = Gate, Back (-Y) = Boss
     if (ent.frontUrl !== gateDef.gateImage) {
@@ -1238,10 +1253,10 @@ function sync3DScene() {
       ent.backMat.map = getCardTexture(gateDef.bossImage, gateDef.bossName, `HP ${gateDef.bossHp}`, '#ef4444');
       ent.backMat.needsUpdate = true;
     }
-    ent.targetPos.set(5.3, activeGate.flippedToBoss ? 0.62 : 0.45, -5.0);
+    ent.targetPos.set(4.85, activeGate.flippedToBoss ? 0.72 : 0.55, -4.85);
     // Flip 180 deg around Z to show Boss side (+tilt toward camera)
     ent.targetRot.set(activeGate.flippedToBoss ? -0.26 : 0.26, 0, activeGate.flippedToBoss ? Math.PI : 0);
-    ent.targetScale = 1.38;
+    ent.targetScale = 1.8;
     ent.selected = activeGate.flippedToBoss || (typeof autoHighlightKey !== 'undefined' && autoHighlightKey === key);
     ent.glowMat.color.setHex(activeGate.flippedToBoss ? 0xef4444 : 0xf5b94e);
     ent.meta = { zone: 'gate', gate: activeGate, def: gateDef };
@@ -1255,7 +1270,7 @@ function sync3DScene() {
     const def = SOUL_DEF_MAP[card.cardId];
     let ent = cardMeshes.get(key);
     if (!ent) ent = createCardEntity(key, def.image, SOUL_BACK_URL, `${def.rank}${SUIT_MAP[def.suit].sym}`, def.suit, SUIT_MAP[def.suit].color, 0.72);
-    ent.targetPos.set(3.25 + (i % 3) * 0.55, 0.25 + i * 0.08, -3.55 + Math.floor(i / 3) * 0.45);
+    ent.targetPos.set(2.15 + (i % 3) * 0.55, 0.25 + i * 0.08, -2.75 + Math.floor(i / 3) * 0.45);
     ent.targetRot.set(0.12, -0.1 + i * 0.08, 0);
     ent.targetScale = 0.72;
     ent.selected = false;
@@ -1271,14 +1286,15 @@ function sync3DScene() {
     const def = MINION_DEF_MAP[enemy.minionId];
     let ent = cardMeshes.get(key);
     if (!ent) {
-      ent = createCardEntity(key, def.image, MINION_BACK_URL, def.name, `${def.type} · ${def.hp}HP`, '#e11d48', 1.5, true);
+      ent = createCardEntity(key, def.image, MINION_BACK_URL, def.name, `${def.type} · ${def.hp}HP`, '#e11d48', 1.85, true);
       ent.group.position.set(-6.4, 1.5, -5.0); // Fly from Minion Deck
     }
-    const spacing = Math.min(3.95, 11.6 / Math.max(1, mCount));
-    const x = -1.7 + (i - (mCount - 1) / 2) * spacing;
-    ent.targetPos.set(x, 0.48, -4.3);
-    ent.targetRot.set(0.34, 0, 0);
-    ent.targetScale = 1.5;
+    const mScale = mCount <= 2 ? 1.85 : mCount === 3 ? 1.55 : 1.35;
+    const spacing = Math.min(4.65, 12.8 / Math.max(1, mCount));
+    const x = -2.1 + (i - (mCount - 1) / 2) * spacing;
+    ent.targetPos.set(x, 0.55, -4.15);
+    ent.targetRot.set(0.38, 0, 0);
+    ent.targetScale = mScale;
     ent.selected = (typeof autoHighlightKey !== 'undefined' && autoHighlightKey === key);
     ent.glowMat.color.setHex(0xe11d48);
     ent.meta = { zone: 'minion', enemy, def };
@@ -1441,7 +1457,7 @@ function updateWorldBadges() {
       const p = projectToScreen(new THREE.Vector3(ent.group.position.x, ent.group.position.y + 0.55, ent.group.position.z + 2.0));
       if (p.visible) {
         const haunt = m.enemy.tokens.length ? `<span class="ml-1 text-purple-300">👻${m.enemy.tokens.length}</span>` : '';
-        html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/85 border border-rose-500/50 text-[12px] font-bold text-white shadow" style="left:${p.x}px;top:${p.y}px">
+        html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/85 border border-rose-500/50 text-[13px] font-bold text-white shadow" style="left:${p.x}px;top:${p.y}px">
           <span class="text-rose-300">${m.def.name}</span> <span class="ml-1">${remHp}/${m.def.hp}♥</span>${haunt}
           <div class="w-full h-1 bg-rose-950 rounded mt-0.5 overflow-hidden"><div class="h-full bg-rose-500" style="width:${pct}%"></div></div>
         </div>`;
@@ -1453,15 +1469,15 @@ function updateWorldBadges() {
         if (g.flippedToBoss) {
           const remHp = Math.max(0, d.bossHp - g.damage);
           const pct = Math.round((remHp / d.bossHp) * 100);
-          html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/90 border border-red-500/70 text-[10px] font-bold text-white shadow-lg" style="left:${p.x}px;top:${p.y}px">
+          html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/90 border border-red-500/70 text-[12px] font-bold text-white shadow-lg" style="left:${p.x}px;top:${p.y}px">
             <div class="text-red-300">BOSS · ${d.bossName.split(',')[0]}</div>
             <div class="flex items-center justify-between gap-2 mt-0.5"><span>${remHp}/${d.bossHp} ♥</span><span class="text-amber-300">Req: ${d.minionReq}M</span></div>
             <div class="w-full h-1.5 bg-red-950 rounded mt-0.5 overflow-hidden"><div class="h-full bg-red-500" style="width:${pct}%"></div></div>
           </div>`;
         } else {
-          html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/90 border border-amber-400/60 text-[10px] font-bold text-amber-100 shadow-lg max-w-[190px] whitespace-normal text-center" style="left:${p.x}px;top:${p.y}px">
+          html += `<div class="world-badge px-2.5 py-1 rounded-lg bg-black/90 border border-amber-400/60 text-[12px] font-bold text-amber-100 shadow-lg max-w-[230px] whitespace-normal text-center" style="left:${p.x}px;top:${p.y}px">
             <div class="text-amber-300">GATE LV.${d.level} · ${d.gateName}</div>
-            <div class="text-[9px] text-amber-100/80 font-normal mt-0.5">${d.unlockRequirement}</div>
+            <div class="text-[11px] text-amber-100/80 font-normal mt-0.5">${d.unlockRequirement}</div>
           </div>`;
         }
       }
@@ -1518,7 +1534,7 @@ function animate() {
     const isHov = hoveredEntity === ent;
     const hoverLift = isHov ? (ent.meta.zone === 'hand' ? 0.85 : 0.42) : 0;
     const hoverZ = isHov && ent.meta.zone === 'hand' ? -0.45 : 0;
-    const hoverScale = isHov ? ent.targetScale * (ent.meta.zone === 'hand' ? 1.18 : 1.07) : ent.targetScale;
+    const hoverScale = isHov ? ent.targetScale * (ent.meta.zone === 'hand' ? 1.18 : (ent.meta.zone === 'gate' || ent.meta.zone === 'minion') ? 1.12 : 1.07) : ent.targetScale;
 
     let shakeX = 0;
     if (ent.shake > 0.01) {
@@ -1717,21 +1733,29 @@ function handle3DClick(clientX, clientY, isRightClick) {
   // Token Stamp Mode!
   if (stampModeToken && !isRightClick) {
     if (m.zone === 'river') {
-      handleApplyTokenToRiver(m.card.uid, stampModeToken, true);
+      const tok = stampModeToken;
+      handleApplyTokenToRiver(m.card.uid, tok, true);
       spawnBurst(ent.group.position, 0xf6c453, 18);
+      if (pendingActionStamps && pendingActionStamps.token === tok) {
+        pendingActionStamps.remaining--;
+        if (pendingActionStamps.remaining > 0) { showToast(`Stamp again: ${pendingActionStamps.remaining} more`); return; }
+        const doneLabel = pendingActionStamps.label; pendingActionStamps = null; setStampMode(null);
+        showActionPanel(`⚡ Action ${doneLabel} 完成`, '✓ Token 已全部套用到 River 卡，Action 結算完成。');
+        return;
+      }
       setStampMode(null);
       return;
     }
     if (m.zone === 'minion') {
       handleAddMinionToken(m.enemy.uid, stampModeToken);
       spawnBurst(ent.group.position, 0xa855f7, 18);
-      setStampMode(null);
+      pendingActionStamps = null; setStampMode(null);
       return;
     }
     if (m.zone === 'gate') {
       handleAddBossToken(m.gate.uid, stampModeToken);
       spawnBurst(ent.group.position, 0xa855f7, 18);
-      setStampMode(null);
+      pendingActionStamps = null; setStampMode(null);
       return;
     }
     showToast('Click a River card, Minion, or Boss to stamp!', 'crimson');
@@ -2211,7 +2235,8 @@ function openCardContextMenu(ent, x, y) {
     titleEl.textContent = `${m.def.rank}${SUIT_MAP[m.def.suit].sym} · Hand`;
     subEl.textContent = m.def.actionText;
     addBtn('<span>Play to River</span><span class="text-amber-300">→</span>', 'btn-gold', () => handleMoveCard('hand', m.card.uid, 'river'));
-    addBtn('<span>Use Action (→ Discard)</span><span class="text-emerald-300">⚡</span>', 'btn-dark', () => { handleMoveCard('hand', m.card.uid, 'discard'); showToast(`Action: ${m.def.actionText}`, 'sky'); });
+    addBtn('<span>⚡ Use Action (auto-resolve)</span><span class="text-emerald-300">⚡</span>', 'btn-gold', () => handlePlayActionCard(m.card.uid));
+    addBtn('<span>Discard</span>', 'btn-dark', () => handleMoveCard('hand', m.card.uid, 'discard'));
     addBtn('<span>Place on Gate</span><span class="text-amber-300">⛩</span>', 'btn-dark', () => handleMoveCard('hand', m.card.uid, 'gate'));
     addBtn('<span>Move to Bank</span><span class="text-emerald-300">🏦</span>', 'btn-dark', () => handleMoveCard('hand', m.card.uid, 'bank'));
     addBtn('<span>Send to Lost / Deck Top</span>', 'btn-dark text-rose-300', () => handleMoveCard('hand', m.card.uid, 'lost'));
@@ -2304,6 +2329,188 @@ function openCardContextMenu(ent, x, y) {
   const py = Math.min(window.innerHeight - rect.height - 12, Math.max(60, y - 20));
   menu.style.left = `${px}px`;
   menu.style.top = `${py}px`;
+}
+
+// ============================================================================
+// 8c. CARD ACTION AUTOMATION (phase 4)
+// Playing a hand card for its Action auto-resolves everything the data
+// determines (discard, RECYCLE, LOOT draw, TAMPER reveal) and turns genuine
+// player choices (target, suit, value delta, loot discards) into buttons in
+// the explanation panel. Effects not in the data are never guessed.
+// ============================================================================
+function parseCardAction(def) {
+  switch (def.rank) {
+    case 'A': return { kind: 'tamper', n: 2, bankDiscarded: true };
+    case 'K': return { kind: 'suitRecycle', recycle: 3 };
+    case 'Q': return { kind: 'damageHeal', amount: 2 };
+    case 'J': return { kind: 'value', deltas: [1, 2, 3] };
+    case '10': return { kind: 'tamper', n: 4 };
+    case '9': return { kind: 'suit' };
+    case '8': return { kind: 'loot', n: 4 };
+    case '7': return { kind: 'value', deltas: [1, 2] };
+    case '6': return { kind: 'recycle', n: 3 };
+    case '5': return { kind: 'damageHeal', amount: 1 };
+    case '4': return { kind: 'loot', n: 3 };
+    case '3': return { kind: 'value', deltas: [1] };
+    case '2': return { kind: 'tamper', n: 2 };
+    default: return { kind: 'unknown' };
+  }
+}
+let pendingActionStamps = null; // {token, remaining, label}
+function showActionPanel(title, bodyHtml, choices = []) {
+  const panel = document.getElementById('panel-action');
+  document.getElementById('action-title').textContent = title;
+  document.getElementById('action-body').innerHTML = bodyHtml;
+  const wrap = document.getElementById('action-choices');
+  wrap.innerHTML = '';
+  choices.forEach(ch => {
+    const b = document.createElement('button');
+    b.className = `${ch.cls || 'btn-dark'} text-[11px] px-2.5 py-1.5 rounded-lg font-semibold`;
+    b.innerHTML = ch.label;
+    b.onclick = ch.fn;
+    wrap.appendChild(b);
+  });
+  panel.classList.remove('hidden');
+}
+function closeActionPanel() { document.getElementById('panel-action').classList.add('hidden'); }
+
+function handlePlayActionCard(cardUid) {
+  const player = getActivePlayer();
+  const card = player.hand.find(c => c.uid === cardUid);
+  if (!card) return;
+  const def = SOUL_DEF_MAP[card.cardId];
+  const plan = parseCardAction(def);
+  const label = `${def.rank}${SUIT_MAP[def.suit].sym}`;
+  let autoNote = '';
+  mutateState(`⚡ Action ${label}: ${def.actionText}`, (s) => {
+    const p = s.players[viewedPlayerIndex];
+    const i = p.hand.findIndex(c => c.uid === cardUid);
+    if (i > -1) { const [c] = p.hand.splice(i, 1); s.discardPile.unshift({ ...c, tokens: [], selected: false }); }
+    if (plan.kind === 'recycle' || plan.kind === 'suitRecycle') {
+      const n = plan.kind === 'recycle' ? plan.n : plan.recycle;
+      const shuf = shuffle(s.lostPile); const rec = shuf.slice(0, n);
+      s.lostPile = shuf.slice(n); s.discardPile = [...rec, ...s.discardPile];
+      autoNote += `RECYCLE ${n}: 已自動將 ${rec.length} 張 Lost → Discard。`;
+    }
+    if (plan.kind === 'loot') {
+      const drawn = drawFromSoul(s, plan.n);
+      p.hand.push(...drawn);
+      autoNote += `LOOT ${plan.n}: 已自動抽 ${drawn.length} 張入手牌。`;
+    }
+    if (plan.kind === 'tamper') {
+      const drawn = drawFromSoul(s, plan.n);
+      s.revealedTray.push(...drawn);
+      autoNote += `TAMPER ${plan.n}: 已自動 Reveal ${drawn.length} 張（浮喺枱面）。`;
+    }
+    return s;
+  }, 'slam');
+  closeContextMenu();
+  const head = `<strong>${label}</strong> — ${def.actionText}<br/>✓ 已自動棄置此卡入 Discard。${autoNote}`;
+  if (plan.kind === 'recycle') {
+    showActionPanel(`⚡ Action ${label} 完成`, head + '<br/>無需再揀，結算完成。');
+  } else if (plan.kind === 'damageHeal') {
+    actionDamageHealChoices(label, head, plan.amount);
+  } else if (plan.kind === 'loot') {
+    actionLootDiscardChoices(label, head, plan.n);
+  } else if (plan.kind === 'tamper') {
+    showActionPanel(`⚡ Action ${label} — TAMPER`, head +
+      `<br/>下一步（你揀）：撳／拖 Revealed 卡入 River 取代任何 River 卡（被取代嘅入 Discard 用 River 卡選單 Swap／Discard 處理），唔換嘅㩒下面 Discard Rest。` +
+      (plan.bankDiscarded ? '<br/>A 額外：咁樣棄置嘅卡入面可 BANK 1 張 — 用嗰張 Revealed 卡選單「Place in Bank」。' : ''),
+      [{ label: 'Discard Rest（棄置其餘 Revealed）', cls: 'btn-gold', fn: () => {
+          mutateState('TAMPER: discarded remaining Revealed', s => { s.discardPile = [...s.revealedTray.map(c => ({ ...c, tokens: [], selected: false })), ...s.discardPile]; s.revealedTray = []; return s; }, 'slam');
+          showActionPanel(`⚡ Action ${label} 完成`, head + '<br/>✓ 其餘 Revealed 已棄置，TAMPER 結算完成。');
+        } }]);
+  } else if (plan.kind === 'suit' || plan.kind === 'suitRecycle') {
+    actionSuitChoices(label, head);
+  } else if (plan.kind === 'value') {
+    actionValueChoices(label, head, plan.deltas);
+  } else {
+    showActionPanel(`⚡ Action ${label}`, head + '<br/>此 Action 無自動結算數據，請照卡面手動處理（唔亂估效果）。');
+  }
+  showToast(`⚡ Action ${label}: ${def.actionText}`, 'sky');
+}
+
+function actionDamageHealChoices(label, head, amount) {
+  const choices = [];
+  gameState.activeMinions.forEach(en => {
+    const d = MINION_DEF_MAP[en.minionId];
+    choices.push({ label: `💥 ${amount} → ${d.name} (${Math.max(0, d.hp - en.damage)}/${d.hp}♥)`, cls: 'btn-crimson', fn: () => applyActionDamage({ type: 'minion', uid: en.uid }, amount, label, head) });
+  });
+  const g = gameState.gateStack[getActiveGateIndex(gameState.gateStack)];
+  const gd = GATE_DEF_MAP[g.gateBossId];
+  if (g.flippedToBoss) choices.push({ label: `💥 ${amount} → BOSS ${gd.bossName.split(',')[0]} (${Math.max(0, gd.bossHp - g.damage)}/${gd.bossHp}♥)`, cls: 'btn-crimson', fn: () => applyActionDamage({ type: 'boss', uid: g.uid }, amount, label, head) });
+  gameState.players.forEach((pl, idx) => {
+    const cd = CHAR_DEF_MAP[pl.characterId];
+    choices.push({ label: `♥ Heal ${amount} → ${cd.name} (${Math.max(0, cd.maxHp - pl.damage)}/${cd.maxHp}♥)`, cls: 'btn-dark', fn: () => {
+      mutateState(`⚡ Action ${label}: healed ${cd.name} ${amount}♥`, s => { s.players[idx].damage = Math.max(0, s.players[idx].damage - amount); return s; }, 'heal');
+      showActionPanel(`⚡ Action ${label} 完成`, head + `<br/>✓ 已自動治療 ${cd.name} ${amount}♥（唔過上限）。`);
+    } });
+  });
+  showActionPanel(`⚡ Action ${label} — 揀目標`, head + `<br/>下一步（你揀）：對一個 Enemy 做 ${amount}💥，或治療一個 Character ${amount}♥。㩒掣即自動結算，夠傷會自動擊敗。`, choices);
+}
+function applyActionDamage(target, amount, label, head) {
+  let note = '';
+  mutateState(`⚡ Action ${label}: dealt ${amount}💥`, (s) => {
+    if (target.type === 'minion') {
+      const i = s.activeMinions.findIndex(x => x.uid === target.uid);
+      if (i > -1) {
+        const en = s.activeMinions[i]; en.damage += amount;
+        const d = MINION_DEF_MAP[en.minionId];
+        if (en.damage >= d.hp) { s.activeMinions.splice(i, 1); s.minionDiscard.unshift(en.minionId); note = `✓ ${d.name} 受 ${amount}💥 並被擊敗，自動入 Minion Discard。`; }
+        else note = `✓ ${d.name} 受 ${amount}💥，剩 ${d.hp - en.damage}/${d.hp}♥。`;
+      }
+    } else {
+      const g = s.gateStack.find(x => x.uid === target.uid);
+      if (g) {
+        g.damage += amount; const d = GATE_DEF_MAP[g.gateBossId];
+        if (g.damage >= d.bossHp) { g.defeated = true; note = `✓ BOSS ${d.bossName} 受 ${amount}💥 並被擊敗，自動去下一道 Gate。`; }
+        else note = `✓ BOSS 受 ${amount}💥，剩 ${d.bossHp - g.damage}/${d.bossHp}♥。`;
+      }
+    }
+    return s;
+  }, 'damage');
+  showActionPanel(`⚡ Action ${label} 完成`, head + '<br/>' + note);
+  if (gameState.gateStack.every(g => g.defeated)) showToast('🏆 ALL 3 BOSSES DEFEATED — VICTORY!', 'gold');
+}
+
+function actionLootDiscardChoices(label, head, remaining) {
+  const hand = getActivePlayer().hand;
+  if (remaining <= 0 || !hand.length) {
+    showActionPanel(`⚡ Action ${label} 完成`, head + `<br/>✓ LOOT 結算完成${remaining > 0 ? '（手牌已空，餘下免棄）' : ''}。`);
+    return;
+  }
+  showActionPanel(`⚡ Action ${label} — LOOT 棄牌`, head + `<br/>下一步（你揀）：仲要從手牌棄 ${remaining} 張，㩒邊張棄邊張。`,
+    hand.map(c => { const d = SOUL_DEF_MAP[c.cardId]; return { label: `Discard ${d.rank}${SUIT_MAP[d.suit].sym}`, cls: 'btn-dark', fn: () => {
+      mutateState(`LOOT: discarded ${d.rank}${SUIT_MAP[d.suit].sym}`, s => {
+        const p = s.players[viewedPlayerIndex]; const i = p.hand.findIndex(x => x.uid === c.uid);
+        if (i > -1) { const [cc] = p.hand.splice(i, 1); s.discardPile.unshift({ ...cc, tokens: [], selected: false }); }
+        return s;
+      }, 'slam');
+      actionLootDiscardChoices(label, head, remaining - 1);
+    } }; }));
+}
+
+function grantActionStamps(token, count, label, head, what) {
+  mutateState(`⚡ Action ${label}: gained ${count}x ${TOKEN_META[token].label} token`, s => { s.players[viewedPlayerIndex].tokens[token] += count; return s; }, 'token');
+  if (!gameState.river.length) {
+    showActionPanel(`⚡ Action ${label} 完成`, head + `<br/>✓ 已俾你 ${count} 個 ${TOKEN_META[token].sym} token；River 而家冇卡，留返之後 stamp 用。`);
+    return;
+  }
+  pendingActionStamps = { token, remaining: count, label };
+  setStampMode(token);
+  showActionPanel(`⚡ Action ${label} — ${what}`, head + `<br/>下一步：已俾你 ${count} 個 ${TOKEN_META[token].sym} token 並進入 Stamp Mode，撳 River 卡套用（仲要撳 ${count} 次）。`);
+}
+function actionSuitChoices(label, head) {
+  showActionPanel(`⚡ Action ${label} — 改花`, head + '<br/>下一步（你揀）：揀要改成邊隻花，再撳 River 卡套用。',
+    ['diamond', 'heart', 'club', 'spade'].map(tok => ({ label: `${TOKEN_META[tok].sym} ${TOKEN_META[tok].label}`, cls: 'btn-dark', fn: () => grantActionStamps(tok, 1, label, head, '改花 Change Suit') })));
+}
+function actionValueChoices(label, head, deltas) {
+  const choices = [];
+  deltas.forEach(d => {
+    choices.push({ label: `+${d} Value`, cls: 'btn-dark', fn: () => grantActionStamps('plus1', d, label, head, `改值 +${d}`) });
+    choices.push({ label: `-${d} Value`, cls: 'btn-dark', fn: () => grantActionStamps('minus1', d, label, head, `改值 -${d}`) });
+  });
+  showActionPanel(`⚡ Action ${label} — 改值`, head + '<br/>下一步（你揀）：揀加減幾多，再撳 River 卡套用（可分開撳唔同卡）。', choices);
 }
 
 const STAGE_GUIDE = {
@@ -2411,14 +2618,70 @@ function syncHUD() {
   renderAbilitiesDrawer();
 }
 
+// ---- Phase 4: River poker detection for skill highlighting (pure, testable) ----
+// cards: [{value, suit, alignment}] using EFFECTIVE suit/value (tokens applied).
+function _valueCounts(cards) { const m = {}; cards.forEach(c => { m[c.value] = (m[c.value] || 0) + 1; }); return m; }
+function _hasStraight(cards, n) {
+  const vals = new Set(cards.map(c => c.value));
+  if (vals.has(14)) vals.add(1); // Ace low: A-2-3-4-5
+  for (let start = 1; start + n - 1 <= 14; start++) {
+    let ok = true;
+    for (let v = start; v < start + n; v++) if (!vals.has(v)) { ok = false; break; }
+    if (ok) return true;
+  }
+  return false;
+}
+function requirementMet(req, cards) {
+  if (!cards || !cards.length) return false;
+  let r = String(req).toUpperCase().trim();
+  let pool = cards;
+  if (r.includes('NO FACE CARDS')) { pool = cards.filter(c => c.value < 11 || c.value > 13); r = r.replace(', NO FACE CARDS', '').trim(); }
+  if (r.includes('1 RADIANT AND 1 INFERNAL')) {
+    const radPair = Object.keys(_valueCounts(pool.filter(c => c.alignment === 'radiant'))).filter(v => _valueCounts(pool.filter(c => c.alignment === 'radiant'))[v] >= 2);
+    const infPair = Object.keys(_valueCounts(pool.filter(c => c.alignment === 'infernal'))).filter(v => _valueCounts(pool.filter(c => c.alignment === 'infernal'))[v] >= 2);
+    return radPair.some(v => infPair.some(w => w !== v));
+  }
+  let m = r.match(/STRAIGHT FLUSH \((\d+)\)/) || r.match(/STRAIGHT \((\d+)\) FLUSH/);
+  if (m) { const n = Number(m[1]); return ['hearts','diamonds','clubs','spades'].some(suit => _hasStraight(pool.filter(c => c.suit === suit), n)); }
+  m = r.match(/STRAIGHT \((\d+)\)/);
+  if (m) return _hasStraight(pool, Number(m[1]));
+  m = r.match(/FLUSH \((\d+)\)/);
+  if (m) { const sc = {}; pool.forEach(c => { sc[c.suit] = (sc[c.suit] || 0) + 1; }); return Object.values(sc).some(v => v >= Number(m[1])); }
+  const counts = Object.values(_valueCounts(pool));
+  if (r === 'PAIR') return counts.some(v => v >= 2);
+  if (r === 'TWO PAIRS') return counts.filter(v => v >= 2).length >= 2;
+  if (r === '3 OF A KIND' || r === 'THREE OF A KIND') return counts.some(v => v >= 3);
+  if (r === 'FOUR OF A KIND') return counts.some(v => v >= 4);
+  if (r === 'FULL HOUSE') return counts.some(v => v >= 3) && counts.filter(v => v >= 2).length >= 2;
+  return false;
+}
+function bestTierForAbility(ab, cards) {
+  const met = ab.tiers.map(t => requirementMet(t.requirement, cards));
+  let best = -1; met.forEach((ok, i) => { if (ok) best = i; });
+  return { met, best, ready: best >= 0 };
+}
+function riverCardsForAbilities() {
+  const sel = gameState.river.filter(c => c.selected);
+  const src = sel.length ? sel : gameState.river;
+  return { usingSelected: sel.length > 0, count: src.length,
+    cards: src.map(c => { const suit = getEffectiveSuit(c); return { value: getEffectiveValue(c), suit, alignment: SUIT_MAP[suit].alignment }; }) };
+}
+
 function renderAbilitiesDrawer() {
   const container = document.getElementById('abilities-content');
   if (!gameState || !container) return;
   const player = getActivePlayer();
   const charDef = CHAR_DEF_MAP[player.characterId];
   const isInf = player.side === 'infernal';
+  const riverInfo = riverCardsForAbilities();
+  const abilityReady = charDef.abilities.map(ab => bestTierForAbility(ab, riverInfo.cards));
+  const readyNames = charDef.abilities.filter((ab, i) => abilityReady[i].ready).map(ab => ab.name);
 
   let html = `
+    <div class="rounded-xl p-2.5 border ${readyNames.length ? 'border-emerald-400/70 bg-emerald-950/40' : 'border-amber-500/20 bg-black/45'}">
+      <div class="text-[11px] font-bold ${readyNames.length ? 'text-emerald-300' : 'text-amber-200/70'}">${readyNames.length ? `✓ River 可用技能 READY (${readyNames.length}): ${readyNames.join(' · ')}` : 'River 暫未組成可用技能 (no skill ready)'}</div>
+      <div class="text-[10px] text-amber-100/65 mt-0.5">Auto-detected from ${riverInfo.count} River card(s)${riverInfo.usingSelected ? ' (selected ★USED only)' : ''}, tokens applied. 綠框 = 而家 River 已符合。</div>
+    </div>
     <div class="bg-black/45 rounded-xl p-2.5 border ${isInf ? 'border-rose-500/35' : 'border-amber-400/35'}">
       <div class="flex items-center justify-between mb-1">
         <span class="text-[11px] font-bold ${isInf ? 'text-rose-300' : 'text-amber-300'}">${isInf ? charDef.infernalSpecialName : charDef.radiantSpecialName}</span>
@@ -2428,7 +2691,8 @@ function renderAbilitiesDrawer() {
     </div>`;
 
   // 4 Abilities
-  charDef.abilities.forEach(ab => {
+  charDef.abilities.forEach((ab, abIdx) => {
+    const readyInfo = abilityReady[abIdx];
     const hasPen = player.penanceOnAbility === ab.number;
     const pm = player.abilityPlusMinusTokens[ab.number] || 0;
     const upgLvl = ab.upgradeLevel;
@@ -2441,19 +2705,20 @@ function renderAbilitiesDrawer() {
     }
 
     html += `
-      <div class="bg-black/45 rounded-xl p-2.5 border ${hasPen ? 'border-amber-400 gold-glow' : 'border-amber-500/20'}">
+      <div class="bg-black/45 rounded-xl p-2.5 border ${readyInfo.ready ? 'ability-ready' : hasPen ? 'border-amber-400 gold-glow' : 'border-amber-500/20'}">
         <div class="flex items-center justify-between gap-2 mb-1.5">
-          <div class="text-xs font-bold text-amber-200">${ab.number}. ${ab.name}</div>
+          <div class="text-xs font-bold ${readyInfo.ready ? 'text-emerald-300' : 'text-amber-200'}">${ab.number}. ${ab.name}${readyInfo.ready ? ' ✓ READY' : ''}</div>
           <div class="flex items-center gap-1">
             <button data-ab-pen="${ab.number}" class="btn-ab-pen text-[10px] px-2 py-0.5 rounded ${hasPen ? 'btn-gold' : 'btn-dark'}">${hasPen ? (player.penanceFlipped ? '☠ Flipped' : '⚖ Penance') : 'Set Penance'}</button>
             ${hasPen ? `<button id="btn-flip-penance" class="btn-dark text-[10px] px-1.5 py-0.5 rounded text-rose-300" title="Flip Penance">↻</button>` : ''}
           </div>
         </div>
         <div class="flex flex-col gap-1 mb-1.5">
-          ${ab.tiers.map(t => `<div class="flex items-center justify-between text-[11px] bg-white/5 px-2 py-1 rounded">
-            <span class="font-semibold text-amber-300/90">${t.requirement}</span>
+          ${ab.tiers.map((t, ti) => `<div class="flex items-center justify-between text-[11px] bg-white/5 px-2 py-1 rounded ${readyInfo.met[ti] ? 'tier-ready' : ''}">
+            <span class="font-semibold ${readyInfo.met[ti] ? 'text-emerald-300' : 'text-amber-300/90'}">${readyInfo.met[ti] ? '✓ ' : ''}${t.requirement}</span>
             <span class="text-white font-semibold">${t.effect}</span>
           </div>`).join('')}
+          ${readyInfo.ready ? `<div class="text-[10px] text-emerald-300 font-semibold">最高可用 Highest tier: ${ab.tiers[readyInfo.best].requirement} → ${ab.tiers[readyInfo.best].effect}</div>` : ''}
         </div>
         ${ab.special ? `<div class="text-[10px] text-amber-100/75 italic mb-1.5">${ab.special}</div>` : ''}
         ${upgText ? `<div class="text-[10px] text-emerald-300 bg-emerald-950/50 border border-emerald-500/30 rounded px-2 py-1 mb-1.5">★ Lv.${upgLvl} Upgrade: ${upgText}</div>` : ''}
@@ -2596,7 +2861,7 @@ function updateHoverInspector(ent) {
 
 // Right column (>=1280px): dock, character, Bank, Abilities (permanent),
 // hover inspector stacked in one scrollable column; restored below 1280px.
-const RIGHT_COLUMN_IDS = ['panel-dock', 'panel-char', 'panel-bank', 'abilities-drawer', 'panel-inspector'];
+const RIGHT_COLUMN_IDS = ['panel-dock', 'abilities-drawer', 'panel-char', 'panel-bank', 'panel-inspector'];
 const rightColumnMQ = window.matchMedia('(min-width: 1280px)');
 let rightColumnHomes = null;
 function layoutRightColumn() {
@@ -2946,12 +3211,13 @@ function bindUI() {
     setStampMode(null);
   };
 
-  document.getElementById('btn-cancel-stamp').onclick = () => setStampMode(null);
+  document.getElementById('btn-cancel-stamp').onclick = () => { pendingActionStamps = null; setStampMode(null); };
+  document.getElementById('btn-close-action').onclick = closeActionPanel;
   document.getElementById('ctx-close').onclick = closeContextMenu;
   document.getElementById('modal-close').onclick = closeModal;
   document.getElementById('generic-modal').addEventListener('click', (e) => { if (e.target.id === 'generic-modal') closeModal(); });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { setStampMode(null); closeContextMenu(); closeModal(); return; }
+    if (e.key === 'Escape') { pendingActionStamps = null; setStampMode(null); closeContextMenu(); closeModal(); closeActionPanel(); return; }
     // Shortcuts must not fire while a modal is open (Space/d/c/u/a/l/? would
     // otherwise act on the table behind the Inspector/Piles/Rules/Log/Setup).
     if (isAnyModalOpen()) return;
